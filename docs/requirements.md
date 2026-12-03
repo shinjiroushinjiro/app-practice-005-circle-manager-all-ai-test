@@ -432,8 +432,8 @@ flowchart LR
   subgraph pc["自分のパソコン 1 台（外から見えない）"]
     vite["画面: Vite<br/>127.0.0.1:5173"]
     api["API: Spring Boot<br/>127.0.0.1:8080"]
-    subgraph docker["Docker"]
-      db[("PostgreSQL<br/>127.0.0.1:5432<br/>データはボリュームに保存")]
+    subgraph docker["Docker（データはボリュームに保存）"]
+      db[("PostgreSQL<br/>127.0.0.1:5432")]
     end
   end
   subgraph gh["GitHub（公開・無料）"]
