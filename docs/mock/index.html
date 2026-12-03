@@ -125,7 +125,7 @@ function actView(){
   const list=acts.map(x=>{
     const tg=x.cancelled?0:target().length, ab=x.abs.size, left=x.tasks.filter(t=>!t.done).length;
     return `<div class="item ${x.id===a.id?"sel":""} ${x.cancelled?"cancel":""} ${x.past?"past":""}" onclick="state.act=${x.id};render()">
-      ${x.d} ${x.cat}<small>${x.cancelled?"中止":`出 ${tg-ab} 欠 ${ab}`}${left?` ・ <span class="${x.tasks.some(t=>!t.done&&t.due<"12/04")?"red":""}">準備 残り ${left}</span>`:""}${x.past?" ・ 終わった":""}</small></div>`}).join("");
+      ${x.d} ${x.cat}<small>${x.cancelled?"中止":`出 ${tg-ab} 欠 ${ab}`}${left?` ・ 準備 残り ${left}`:""}${x.past?" ・ 終わった":""}</small></div>`}).join("");
   return `<div class="cols"><div class="left">
     <div class="monthnav"><button class="btn">◀</button>2026年12月<button class="btn">▶</button></div>
     ${list}
@@ -144,9 +144,9 @@ function actDetail(a){
     const ab=a.abs.has(id);
     const fee=ab?`<span class="gray">—</span>`:paid.has(id)?"払い済み":a.past?`<span class="red">未払い</span> <button class="btn" onclick="pay(${id})">3,000 円 受け取る</button>`:`<button class="btn" onclick="pay(${id})">3,000 円 受け取る</button>`;
     return `<tr><td class="${ab?"gray":""}">${name(id)}</td>
-      <td><button class="btn ${ab?"on":""}" onclick="toggleAbs(${a.id},${id})">${ab?"欠席 ↺":"欠席"}</button>${ab?` <input placeholder="理由（任意）" size="10">`:""}</td><td>${fee}</td></tr>`}).join("");
+      <td><button class="btn ${ab?"on":""}" onclick="toggleAbs(${a.id},${id})">${ab?"欠席 ↺":"欠席"}</button></td><td>${fee}</td></tr>`}).join("");
   const tasks=a.tasks.map((t,i)=>`<div><label style="display:inline;color:#222"><input type="checkbox" ${t.done?"checked":""} onchange="acts.find(x=>x.id===${a.id}).tasks[${i}].done=this.checked;render()"> <span class="${t.done?"done":""}">${t.t}</span></label>
-    ${t.due&&!t.done?`<small class="${t.due<"12/04"?"red":"gray"}">期限 ${t.due}${t.due<"12/04"?" 過ぎています":""}</small>`:""} <button class="btn danger" style="padding:0 6px" onclick="if(confirm('「${t.t}」を消します。元に戻せません。'))acts.find(x=>x.id===${a.id}).tasks.splice(${i},1),render()">消す</button></div>`).join("")||`<div class="gray">まだありません</div>`;
+    <button class="btn danger" style="padding:0 6px" onclick="if(confirm('「${t.t}」を消します。元に戻せません。'))acts.find(x=>x.id===${a.id}).tasks.splice(${i},1),render()">消す</button></div>`).join("")||`<div class="gray">まだありません</div>`;
   const n=a.note||{c:"",g:"",i:"",h:""};
   return `<h2>${a.d} ${a.t}　${a.cat}「${a.title}」 ${a.cancelled?`<span class="gray">（中止）</span>`:""}</h2>
    <div class="sub">${resLine}　<button class="btn">編集</button> ${a.cancelled?`<button class="btn">中止を外す</button>`:`<button class="btn danger" onclick="confirm('中止にします。記録は残り、後で外せます。会場の予約は自動では変わらないので、キャンセルにしてください。')">中止にする</button>`}</div>
@@ -155,7 +155,7 @@ function actDetail(a){
    <div class="grid2"><div class="box"><h3>出欠　出席予定 ${a.cancelled?0:present.length} 名 ／ 欠席 ${a.cancelled?0:a.abs.size} 名（欠席の連絡が来た人だけ押す）</h3>
      <table><tr><th>名前</th><th>出欠</th><th>12 月の会費</th></tr>${rows}</table></div>
    <div><div class="box"><h3>準備 ${a.tasks.filter(t=>t.done).length}/${a.tasks.length} 完了</h3>${tasks}
-     <div style="margin-top:6px"><input placeholder="新しい準備" size="14"> <input type="date" title="期限（任意）"> <button class="btn">足す</button></div></div>
+     <div style="margin-top:6px"><input placeholder="新しい準備" size="20"> <button class="btn">足す</button></div></div>
    <details ${a.note?"open":""}><summary>活動メモ（当日の内容・良かった点・改善点・申し送り）</summary>
      <label>当日の内容</label><textarea>${n.c}</textarea><label>良かった点</label><textarea>${n.g}</textarea>
      <label>改善点</label><textarea>${n.i}</textarea><label>次回への申し送り</label><textarea>${n.h}</textarea>
@@ -183,8 +183,7 @@ function memView(){
      ${m.status==="退会"?`<div class="gray">退会した人は戻せません。再入会は新しいメンバーとして追加してください。</div>`:
      `${m.status==="在籍"?`<button class="btn" onclick="setSt('休止')">休止にする</button>`:`<button class="btn" onclick="setSt('在籍')">在籍に戻す</button>`}
       <button class="btn danger" onclick="if(confirm('退会にします。元に戻せません。過去の出欠と会費の記録は残ります。'))setSt('退会')">退会にする</button>
-      <div class="gray" style="font-size:13px;margin-top:4px">変えると、まだ来ていない活動の対象者も変わります（A-6）</div>`}
-     <div style="font-size:13px;margin-top:6px">履歴: 2026-04-01 在籍${m.status!=="在籍"?` → 2026-11-01 ${m.status}`:""}</div></div>
+      <div class="gray" style="font-size:13px;margin-top:4px">変えると、まだ来ていない活動の対象者も変わります（A-6）</div>`}</div>
     <div class="grid2"><div class="box"><h3>参加状況（A-8）</h3><table><tr><th></th><th class="num">出席／対象</th></tr><tr><td>12 月</td><td class="num">1 / 1</td></tr><tr><td>2026 年</td><td class="num">31 / 35</td></tr></table></div>
      <div class="box"><h3>会費の支払い（F-5）</h3><table><tr><th>対象の月</th><th>受け取った日</th><th class="num">金額</th><th></th></tr>
       <tr><td>12 月</td><td>12/02</td><td class="num">3,000</td><td><button class="btn danger" style="padding:0 6px" onclick="confirm('12 月の支払いの記録を消します。元に戻せません。未払いの一覧と収支が変わります。')">取り消す</button></td></tr>
@@ -232,7 +231,7 @@ function resView(){
       <div class="err" style="display:${state.dupRes?"block":"none"}">この活動には、すでに有効な予約（申請中・確定）があります（R-6）</div>
       <div style="margin-top:6px"><button class="btn main" onclick="state.dupRes=true;render()">保存</button></div></div>
      <div><div class="box"><h3>予約の一覧</h3><table><tr><th>活動</th><th>部屋</th><th>状態</th></tr>
-      <tr><td>12/09 読書会</td><td>第1会議室</td><td>確定</td></tr>
+      <tr><td>12/09 読書会</td><td>第1会議室</td><td>確定 <button class="btn" onclick="alert('収支のタブで、経費の登録が開く（日付 12/09・施設利用料・500 円が入った状態）。2 回目は「もう入れてあります」と警告する')">経費に入れる</button></td></tr>
       <tr><td>12/16 英会話</td><td>第2会議室</td><td class="yellow">申請中 <button class="btn">確定にする</button> <button class="btn">不可</button> <button class="btn">キャンセル</button></td></tr>
       <tr><td class="gray">12/16 英会話</td><td class="gray">多目的室</td><td class="gray">不可</td></tr></table></div>
      <div class="box" style="margin-top:10px"><h3>他団体の予約・利用不可日</h3>
@@ -244,15 +243,14 @@ function resView(){
 // ---- 収支 ----
 function finView(){
   const fees=paid.size*3000, exp=[["教材・書籍代",7000],["消耗品・通信費",3000],["管理者の給与",10000]];
-  const facility=1000, out=exp.reduce((s,e)=>s+e[1],0)+facility, prev=50000;
+  const facility=500, out=exp.reduce((s,e)=>s+e[1],0)+facility, prev=50000;
   const y=n=>n.toLocaleString();
   return `<div class="right">${banner()}<div class="monthnav" style="border:0;padding:0"><span><button class="btn">◀</button> 2026年12月 <button class="btn">▶</button></span>
-    <span><button class="btn">年の収支（1〜12 月）</button> <button class="btn">初期残高: 2026年4月 30,000 円</button></span></div>
+    <span><button class="btn">年の収支（1〜12 月）</button> <button class="btn">月会費の設定: 3,000 円</button> <button class="btn">初期残高: 2026年4月 30,000 円</button></span></div>
     <div class="cards"><div class="card">前月からの繰越<b>${y(prev)}</b></div><div class="card">収入<b>${y(fees)}</b></div><div class="card">支出<b>${y(out)}</b></div>
      <div class="card">その月の差額<b class="${fees-out<0?"red":""}">${fees-out<0?"−":""}${y(Math.abs(fees-out))}</b></div><div class="card" style="border-color:var(--blue)">翌月への繰越<b>${y(prev+fees-out)}</b></div></div>
     <div class="grid2"><div class="box"><h3>支出の一覧</h3><table><tr><th>日付</th><th>区分</th><th class="num">金額</th><th>メモ</th><th></th></tr>
-     <tr><td>12/02</td><td>施設利用料</td><td class="num">500</td><td class="gray">確定した予約から自動（D-8）</td><td></td></tr>
-     <tr><td>12/09</td><td>施設利用料</td><td class="num">500</td><td class="gray">確定した予約から自動</td><td></td></tr>
+     <tr><td>12/02</td><td>施設利用料</td><td class="num">500</td><td class="gray">会場の「経費に入れる」から（E-2）</td><td></td></tr>
      <tr><td>12/03</td><td>教材・書籍代</td><td class="num">7,000</td><td>読書会の本</td><td><button class="btn" style="padding:0 6px">直す</button> <button class="btn danger" style="padding:0 6px" onclick="confirm('この経費を消します。元に戻せません。収支が変わります。')">消す</button></td></tr>
      <tr><td>12/04</td><td>消耗品・通信費</td><td class="num">3,000</td><td></td><td></td></tr>
      <tr><td>12/25</td><td>管理者の給与</td><td class="num">10,000</td><td></td><td></td></tr></table>
