@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>モック: 架空まなびサークル 運営管理</title>
+<!-- 合意のためのモック。DB・API なし。リロードすると元に戻る。見本の名前はすべて架空。 -->
+<style>
+:root{--red:#c62828;--red-bg:#fdecea;--yellow:#8a6d00;--yellow-bg:#fff6d6;--blue:#1565c0;--blue-bg:#e3f0fc;--gray:#777;--gray-bg:#f0f0f0;--line:#ddd;font-family:"Yu Gothic UI","Meiryo",sans-serif;font-size:15px}
+body{margin:0;color:#222;background:#fafafa;min-width:1024px}
+header{display:flex;align-items:center;gap:24px;padding:8px 16px;background:#fff;border-bottom:1px solid var(--line)}
+header h1{font-size:17px;margin:0}
+nav button{border:0;background:none;padding:10px 14px;font-size:15px;cursor:pointer;border-bottom:3px solid transparent}
+nav button.on{border-color:var(--blue);color:var(--blue);font-weight:bold}
+.notice{margin:8px 16px;padding:8px 12px;background:var(--yellow-bg);border-left:4px solid var(--yellow);font-size:14px}
+.notice b{margin-right:8px}
+.notice a{color:var(--blue);cursor:pointer;margin-right:14px;text-decoration:underline}
+main{padding:0 16px 16px}
+.cols{display:flex;gap:12px;align-items:flex-start}
+.left{width:230px;flex:none;background:#fff;border:1px solid var(--line)}
+.right{flex:1;background:#fff;border:1px solid var(--line);padding:12px 16px;min-height:480px}
+.item{padding:8px 10px;border-bottom:1px solid var(--line);cursor:pointer}
+.item.sel{background:var(--blue-bg);border-left:4px solid var(--blue)}
+.item small{color:var(--gray);display:block}
+.item.cancel{color:var(--gray);text-decoration:line-through}
+.item.past{color:var(--gray)}
+.monthnav{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line);font-weight:bold}
+button{font:inherit;cursor:pointer}
+.btn{border:1px solid var(--blue);background:#fff;color:var(--blue);border-radius:4px;padding:3px 10px}
+.btn.main{background:var(--blue);color:#fff}
+.btn.danger{border-color:var(--red);color:var(--red)}
+.btn.on{background:var(--red);border-color:var(--red);color:#fff}
+table{border-collapse:collapse;width:100%}
+th,td{border-bottom:1px solid var(--line);padding:5px 8px;text-align:left;font-size:14px}
+th{background:#f6f6f6;font-weight:normal;color:#555}
+td.num,th.num{text-align:right}
+.red{color:var(--red);font-weight:bold}
+.yellow{color:var(--yellow)}
+.gray{color:var(--gray)}
+.warn{background:var(--yellow-bg);color:var(--yellow);padding:4px 8px;margin:4px 0;font-size:13px}
+.err{background:var(--red-bg);color:var(--red);padding:4px 8px;margin:4px 0;font-size:13px}
+.bar{padding:8px 12px;margin-bottom:8px;font-size:14px}
+.grid2{display:grid;grid-template-columns:3fr 2fr;gap:14px;margin-top:10px}
+.box{border:1px solid var(--line);border-radius:4px;padding:8px 10px}
+.box h3{font-size:14px;margin:0 0 6px}
+h2{font-size:17px;margin:0 0 4px}
+.sub{color:#555;font-size:14px;margin-bottom:6px}
+details{margin-top:12px}
+summary{cursor:pointer;color:var(--blue)}
+label{display:block;font-size:13px;color:#555;margin-top:6px}
+input,select,textarea{font:inherit;padding:3px 6px;border:1px solid #bbb;border-radius:3px}
+textarea{width:95%;height:44px}
+.cards{display:flex;gap:10px;margin:10px 0}
+.card{flex:1;border:1px solid var(--line);border-radius:4px;padding:8px;text-align:center}
+.card b{display:block;font-size:19px;margin-top:4px}
+.slot{height:26px;font-size:12px;padding:2px 4px}
+.ours{background:var(--blue-bg);color:var(--blue)}
+.other{background:var(--gray-bg);color:var(--gray)}
+.empty{color:var(--gray);padding:30px;text-align:center}
+.demo{margin:10px 16px;font-size:13px;color:#555}
+.done{color:var(--gray);text-decoration:line-through}
+</style>
+</head>
+<body>
+<header>
+  <h1>架空まなびサークル 運営管理</h1>
+  <nav id="tabs"></nav>
+</header>
+<div class="notice" id="notice"></div>
+<main id="main"></main>
+<div class="demo">
+  モックの見本切り替え（本物には無い）:
+  <button class="btn" onclick="demo('net')">通信切れ</button>
+  <button class="btn" onclick="demo('stale')">他の画面で変わった</button>
+  <button class="btn" onclick="demo('empty')">メンバー 0 件</button>
+  <button class="btn" onclick="demo('off')">元に戻す</button>
+</div>
+<script>
+// ---- 見本データ（すべて架空。今日は 2026-12-04 とする） ----
+const names=["架空 一郎","架空 花子","架空 次郎","架空 三奈","架空 四郎","架空 五月","架空 六太","架空 七海","架空 八郎","架空 九実","架空 十和","架空 百合","架空 千尋","架空 万里","架空 京香"];
+let members=names.map((n,i)=>({id:i+1,name:n,status:"在籍",joined:"2026-04-01",last:"12/02",memo:""}));
+members[12].status="休止";members[12].last="10/14";
+members[14].status="休止";members[14].last="09/30";
+members.push({id:16,name:"架空 元気",status:"退会",joined:"2026-04-01",last:"08/26",memo:""});
+const rooms=[{n:"小会議室",cap:6,fee:300},{n:"第1会議室",cap:10,fee:500},{n:"第2会議室",cap:20,fee:800},{n:"多目的室",cap:30,fee:1200}];
+const target=()=>members.filter(m=>m.status==="在籍").map(m=>m.id);
+let acts=[
+ {id:1,d:"12/02(水)",t:"19:00〜21:00",cat:"プログラミング勉強会",title:"JavaScript 入門 2",past:true,abs:new Set([2,6]),tasks:[{t:"会場の鍵を受け取る",done:true}],res:{room:1,st:"確定"},note:{c:"配列と繰り返しを練習",g:"全員が手を動かせた",i:"説明が長かった",h:"次は関数から。ノート PC の充電を忘れずに"}},
+ {id:2,d:"12/09(水)",t:"19:00〜21:00",cat:"読書会",title:"『架空の本』第 2 章",abs:new Set([3,9]),tasks:[{t:"資料を 10 部印刷",done:false,due:"12/08"},{t:"本の章をメンバーに連絡",done:true},{t:"会場の鍵を受け取る",done:false,due:"12/09"}],res:{room:1,st:"確定"},note:null},
+ {id:3,d:"12/16(水)",t:"19:00〜21:00",cat:"英会話",title:"自己紹介と趣味",abs:new Set(),tasks:[{t:"話題カードを作る",done:false,due:"12/03"}],res:{room:2,st:"申請中"},note:null},
+ {id:4,d:"12/23(水)",t:"19:00〜21:00",cat:"プログラミング勉強会",title:"関数",abs:new Set([5]),tasks:[],res:null,note:null},
+ {id:5,d:"12/30(水)",t:"19:00〜21:00",cat:"読書会",title:"年末のため中止",cancelled:true,abs:new Set(),tasks:[],res:null,note:null}
+];
+let paid=new Set([1,3,4,5,7,8,10,11,12,14]); // 12 月の会費を払った人
+let state={tab:"活動",act:2,mem:2,banner:null,empty:false,roomSel:1};
+
+const $=s=>document.querySelector(s);
+const tabs=["活動","メンバー","会費","会場","収支"];
+function render(){
+  $("#tabs").innerHTML=tabs.map(t=>`<button class="${t===state.tab?"on":""}" onclick="go('${t}')">${t}</button>`).join("");
+  renderNotice();
+  $("#main").innerHTML={活動:actView,メンバー:memView,会費:feeView,会場:resView,収支:finView}[state.tab]();
+}
+function go(t){state.tab=t;render()}
+function name(id){return members.find(m=>m.id===id).name}
+
+// H-2: 気をつけること（全部のタブの上に出す）
+function renderNotice(){
+  const items=[];
+  const open=acts.filter(a=>!a.past&&!a.cancelled&&a.d<="12/11"&&a.tasks.some(x=>!x.done));
+  open.forEach(a=>items.push(`<a onclick="state.act=${a.id};go('活動')">${a.d} の準備が ${a.tasks.filter(x=>!x.done).length} 件 残っている</a>`));
+  const unpaid=unpaidList();
+  if(unpaid.length)items.push(`<a onclick="go('会費')">12 月の会費の未払い ${unpaid.length} 人</a>`);
+  acts.filter(a=>a.res&&a.res.st==="申請中").forEach(a=>items.push(`<a onclick="go('会場')">${a.d} の会場が「申請中」のまま</a>`));
+  $("#notice").innerHTML=items.length?`<b>気をつけること</b>${items.join("")}`:"<b>気をつけること</b>ありません";
+}
+function banner(){
+  if(state.banner==="net")return `<div class="bar err">保存できませんでした。サーバーが動いているか確かめてください。入力した内容は残っています。</div>`;
+  if(state.banner==="stale")return `<div class="bar err">他の画面で変わりました。読み直してから、もう一度保存してください。 <button class="btn">読み直す</button></div>`;
+  return "";
+}
+
+// ---- 活動（案 2 の中心） ----
+function actView(){
+  const a=acts.find(x=>x.id===state.act);
+  const list=acts.map(x=>{
+    const tg=x.cancelled?0:target().length, ab=x.abs.size, left=x.tasks.filter(t=>!t.done).length;
+    return `<div class="item ${x.id===a.id?"sel":""} ${x.cancelled?"cancel":""} ${x.past?"past":""}" onclick="state.act=${x.id};render()">
+      ${x.d} ${x.cat}<small>${x.cancelled?"中止":`出 ${tg-ab} 欠 ${ab}`}${left?` ・ <span class="${x.tasks.some(t=>!t.done&&t.due<"12/04")?"red":""}">準備 残り ${left}</span>`:""}${x.past?" ・ 終わった":""}</small></div>`}).join("");
+  return `<div class="cols"><div class="left">
+    <div class="monthnav"><button class="btn">◀</button>2026年12月<button class="btn">▶</button></div>
+    ${list}
+    <div style="padding:8px"><button class="btn main" style="width:100%">＋ 活動を追加</button>
+    <label>過去のメモを探す（N-3）</label><input placeholder="言葉" style="width:90%"><select style="margin-top:4px"><option>種類: すべて</option><option>読書会</option></select></div>
+  </div><div class="right">${banner()}${actDetail(a)}</div></div>`;
+}
+function actDetail(a){
+  const room=a.res?rooms[a.res.room]:null;
+  const tg=target(), present=tg.filter(id=>!a.abs.has(id));
+  const resLine=a.res?`会場: ${room.n}（${room.cap} 名） <b class="${a.res.st==="確定"?"":"yellow"}">${a.res.st}</b> ${room.fee} 円`
+    :`<span class="red">会場の予約がありません</span> <button class="btn" onclick="go('会場')">予約する</button>`;
+  const capWarn=a.res&&room.cap<present.length?`<div class="warn">出席予定 ${present.length} 名に対して、${room.n} は ${room.cap} 名までです（保存はできます）</div>`:"";
+  const prev=acts.filter(x=>x.cat===a.cat&&x.id<a.id&&x.note).pop();
+  const rows=a.cancelled?`<tr><td colspan="3" class="gray">中止の活動は、出欠を変えられません。</td></tr>`:tg.map(id=>{
+    const ab=a.abs.has(id);
+    const fee=ab?`<span class="gray">—</span>`:paid.has(id)?"払い済み":a.past?`<span class="red">未払い</span> <button class="btn" onclick="pay(${id})">3,000 円 受け取る</button>`:`<button class="btn" onclick="pay(${id})">3,000 円 受け取る</button>`;
+    return `<tr><td class="${ab?"gray":""}">${name(id)}</td>
+      <td><button class="btn ${ab?"on":""}" onclick="toggleAbs(${a.id},${id})">${ab?"欠席 ↺":"欠席"}</button>${ab?` <input placeholder="理由（任意）" size="10">`:""}</td><td>${fee}</td></tr>`}).join("");
+  const tasks=a.tasks.map((t,i)=>`<div><label style="display:inline;color:#222"><input type="checkbox" ${t.done?"checked":""} onchange="acts.find(x=>x.id===${a.id}).tasks[${i}].done=this.checked;render()"> <span class="${t.done?"done":""}">${t.t}</span></label>
+    ${t.due&&!t.done?`<small class="${t.due<"12/04"?"red":"gray"}">期限 ${t.due}${t.due<"12/04"?" 過ぎています":""}</small>`:""} <button class="btn danger" style="padding:0 6px" onclick="if(confirm('「${t.t}」を消します。元に戻せません。'))acts.find(x=>x.id===${a.id}).tasks.splice(${i},1),render()">消す</button></div>`).join("")||`<div class="gray">まだありません</div>`;
+  const n=a.note||{c:"",g:"",i:"",h:""};
+  return `<h2>${a.d} ${a.t}　${a.cat}「${a.title}」 ${a.cancelled?`<span class="gray">（中止）</span>`:""}</h2>
+   <div class="sub">${resLine}　<button class="btn">編集</button> ${a.cancelled?`<button class="btn">中止を外す</button>`:`<button class="btn danger" onclick="confirm('中止にします。記録は残り、後で外せます。会場の予約は自動では変わらないので、キャンセルにしてください。')">中止にする</button>`}</div>
+   ${capWarn}${a.id===3?`<div class="warn">活動の時刻（19:00〜21:00）と予約の時刻（18:00〜20:00）がずれています。予約は自動では変わりません（R-7）</div>`:""}
+   ${prev?`<div class="bar" style="background:var(--blue-bg)">前回（${prev.d}）の申し送り: ${prev.note.h}</div>`:""}
+   <div class="grid2"><div class="box"><h3>出欠　出席予定 ${a.cancelled?0:present.length} 名 ／ 欠席 ${a.cancelled?0:a.abs.size} 名（欠席の連絡が来た人だけ押す）</h3>
+     <table><tr><th>名前</th><th>出欠</th><th>12 月の会費</th></tr>${rows}</table></div>
+   <div><div class="box"><h3>準備 ${a.tasks.filter(t=>t.done).length}/${a.tasks.length} 完了</h3>${tasks}
+     <div style="margin-top:6px"><input placeholder="新しい準備" size="14"> <input type="date" title="期限（任意）"> <button class="btn">足す</button></div></div>
+   <details ${a.note?"open":""}><summary>活動メモ（当日の内容・良かった点・改善点・申し送り）</summary>
+     <label>当日の内容</label><textarea>${n.c}</textarea><label>良かった点</label><textarea>${n.g}</textarea>
+     <label>改善点</label><textarea>${n.i}</textarea><label>次回への申し送り</label><textarea>${n.h}</textarea>
+     <div><button class="btn main">メモを保存</button></div></details></div></div>`;
+}
+function toggleAbs(aid,mid){const a=acts.find(x=>x.id===aid);a.abs.has(mid)?a.abs.delete(mid):a.abs.add(mid);render()}
+function pay(id){paid.add(id);render()}
+function unpaidList(){return target().filter(id=>!acts[0].abs.has(id)&&!paid.has(id))} // 12/02 に出席して未払いの人
+
+// ---- メンバー ----
+function memView(){
+  if(state.empty)return `<div class="right"><div class="empty">メンバーはまだいません。<br><br><button class="btn main">＋ メンバーを追加</button></div></div>`;
+  const m=members.find(x=>x.id===state.mem);
+  const list=members.filter(x=>x.status!=="退会"||state.showOut).map(x=>`<tr class="${x.id===m.id?"sel":""}" style="cursor:pointer;${x.id===m.id?"background:var(--blue-bg)":""}" onclick="state.mem=${x.id};render()">
+    <td class="${x.status==="退会"?"gray":""}">${x.name}</td><td class="${x.status!=="在籍"?"gray":""}">${x.status}</td><td class="${x.last<"11/01"&&x.status==="在籍"?"yellow":""}">${x.last}</td></tr>`).join("");
+  return `<div class="cols"><div class="left" style="width:340px">
+    <div class="monthnav">メンバー <button class="btn main">＋ 追加</button></div>
+    <div style="padding:6px 10px;font-size:13px"><label style="display:inline"><input type="checkbox" checked disabled> 在籍・休止</label>
+    <label style="display:inline;margin-left:10px"><input type="checkbox" ${state.showOut?"checked":""} onchange="state.showOut=this.checked;render()"> 退会も見せる</label></div>
+    <table><tr><th>名前</th><th>状態</th><th>最後の出席</th></tr>${list}</table></div>
+   <div class="right">${banner()}<h2>${m.name}</h2>
+    <label>名前（必須）</label><input value="${m.name}"> <label>入会日（必須）</label><input type="date" value="${m.joined}">
+    <label>メモ</label><textarea>${m.memo}</textarea><div><button class="btn main">保存</button></div>
+    <div class="box" style="margin-top:12px"><h3>状態: ${m.status}</h3>
+     ${m.status==="退会"?`<div class="gray">退会した人は戻せません。再入会は新しいメンバーとして追加してください。</div>`:
+     `${m.status==="在籍"?`<button class="btn" onclick="setSt('休止')">休止にする</button>`:`<button class="btn" onclick="setSt('在籍')">在籍に戻す</button>`}
+      <button class="btn danger" onclick="if(confirm('退会にします。元に戻せません。過去の出欠と会費の記録は残ります。'))setSt('退会')">退会にする</button>
+      <div class="gray" style="font-size:13px;margin-top:4px">変えると、まだ来ていない活動の対象者も変わります（A-6）</div>`}
+     <div style="font-size:13px;margin-top:6px">履歴: 2026-04-01 在籍${m.status!=="在籍"?` → 2026-11-01 ${m.status}`:""}</div></div>
+    <div class="grid2"><div class="box"><h3>参加状況（A-8）</h3><table><tr><th></th><th class="num">出席／対象</th></tr><tr><td>12 月</td><td class="num">1 / 1</td></tr><tr><td>2026 年</td><td class="num">31 / 35</td></tr></table></div>
+     <div class="box"><h3>会費の支払い（F-5）</h3><table><tr><th>対象の月</th><th>受け取った日</th><th class="num">金額</th><th></th></tr>
+      <tr><td>12 月</td><td>12/02</td><td class="num">3,000</td><td><button class="btn danger" style="padding:0 6px" onclick="confirm('12 月の支払いの記録を消します。元に戻せません。未払いの一覧と収支が変わります。')">取り消す</button></td></tr>
+      <tr><td>11 月</td><td>11/04</td><td class="num">3,000</td><td></td></tr></table></div></div>
+   </div></div>`;
+}
+function setSt(s){members.find(x=>x.id===state.mem).status=s;render()}
+
+// ---- 会費（案 3 の月の表） ----
+function feeView(){
+  const cols=acts.map(a=>`<th class="num ${a.cancelled?"gray":""}">${a.d.slice(0,5)}</th>`).join("");
+  const rows=members.filter(m=>m.status!=="退会").map(m=>{
+    const isT=m.status==="在籍";
+    const cells=acts.map(a=>`<td class="num ${a.cancelled?"gray":""}">${a.cancelled?"中止":!isT?"—":a.abs.has(m.id)?"×":a.past?"○":"予定"}</td>`).join("");
+    const attended=isT&&!acts[0].abs.has(m.id);
+    const fee=!isT?`<span class="gray">集めない（休止）</span>`:paid.has(m.id)?"払い済み":attended?`<span class="red">未払い</span> <button class="btn" onclick="pay(${m.id})">受け取る</button>`:`<span class="gray">まだ出席なし</span>`;
+    return `<tr><td>${m.name}${isT?"":`<span class="gray">（${m.status}）</span>`}</td>${cells}<td>${fee}</td></tr>`}).join("");
+  return `<div class="right">${banner()}<div class="monthnav" style="border:0;padding:0 0 8px"><span><button class="btn">◀</button> 2026年12月 <button class="btn">▶</button></span>
+    <span>未払い <span class="red">${unpaidList().length} 人</span>　受け取り ${paid.size} 人 ＝ ${(paid.size*3000).toLocaleString()} 円</span></div>
+    <div class="gray" style="font-size:13px">○ 出席　× 欠席　予定 = これからの活動。未払い = 出席した日が過ぎたのに、支払いの記録が無い人（D-6）</div>
+    <table><tr><th>名前</th>${cols}<th>12 月の会費</th></tr>${rows}</table></div>`;
+}
+
+// ---- 会場 ----
+function resView(){
+  const hours=[9,11,13,15,17,19];
+  const grid=rooms.map((r,i)=>`<tr><td>${r.n}（${r.cap} 名・2 時間 ${r.fee} 円）</td>${hours.map(h=>{
+    if(i===1&&h===19)return `<td class="slot ours">自分たち 確定</td>`;
+    if(i===2&&h===19)return `<td class="slot other">他団体</td>`;
+    if(i===0&&h===13)return `<td class="slot other">他団体</td>`;
+    return `<td class="slot"></td>`}).join("")}</tr>`).join("");
+  const r=rooms[state.roomSel], present=target().length-acts[2].abs.size, hrs=2; // フォームで選んでいる 12/16 の活動
+  const warns=[];
+  if(r.cap<present)warns.push(`出席予定 ${present} 名に対して、${r.n} は ${r.cap} 名までです`);
+  if(state.roomSel===2)warns.push("同じ部屋・時間に他団体の予約があります");
+  return `<div class="cols"><div class="right">${banner()}
+    <div class="monthnav" style="border:0;padding:0 0 8px"><span><button class="btn">◀</button> 12/09(水) の空き <button class="btn">▶</button></span><span class="gray">この月の利用不可日: 12/26(土)（館内点検）</span></div>
+    <table><tr><th>部屋</th>${hours.map(h=>`<th>${h}:00〜</th>`).join("")}</tr>${grid}</table>
+    <div class="grid2"><div class="box"><h3>自分たちの予約（活動にひも付ける）</h3>
+      <label>活動</label><select><option>12/16(水) 英会話</option></select>
+      <label>部屋</label><select onchange="state.roomSel=+this.value;render()">${rooms.map((x,i)=>`<option value="${i}" ${i===state.roomSel?"selected":""}>${x.n}（${x.cap} 名）</option>`).join("")}</select>
+      <label>時刻</label><input value="19:00" size="5">〜<input value="21:00" size="5"> <span>料金 ${r.fee*Math.ceil(hrs/2)} 円（2 時間ごと）</span>
+      <label>状態</label><select><option>申請中</option><option>確定</option><option>不可</option><option>キャンセル</option></select>
+      ${warns.map(w=>`<div class="warn">${w}（保存はできます）</div>`).join("")}
+      <div class="err" style="display:${state.dupRes?"block":"none"}">この活動には、すでに有効な予約（申請中・確定）があります（R-6）</div>
+      <div style="margin-top:6px"><button class="btn main" onclick="state.dupRes=true;render()">保存</button></div></div>
+     <div><div class="box"><h3>予約の一覧</h3><table><tr><th>活動</th><th>部屋</th><th>状態</th></tr>
+      <tr><td>12/09 読書会</td><td>第1会議室</td><td>確定</td></tr>
+      <tr><td>12/16 英会話</td><td>第2会議室</td><td class="yellow">申請中 <button class="btn">確定にする</button> <button class="btn">不可</button> <button class="btn">キャンセル</button></td></tr>
+      <tr><td class="gray">12/16 英会話</td><td class="gray">多目的室</td><td class="gray">不可</td></tr></table></div>
+     <div class="box" style="margin-top:10px"><h3>他団体の予約・利用不可日</h3>
+      <div>他団体: <input type="date"> <select>${rooms.map(x=>`<option>${x.n}</option>`)}</select> <input value="19:00" size="5">〜<input value="21:00" size="5"> <button class="btn">足す</button></div>
+      <div style="margin-top:4px">利用不可日: <input type="date"> <input placeholder="理由" size="8"> <button class="btn">足す</button></div></div></div></div>
+  </div></div>`;
+}
+
+// ---- 収支 ----
+function finView(){
+  const fees=paid.size*3000, exp=[["教材・書籍代",7000],["消耗品・通信費",3000],["管理者の給与",10000]];
+  const facility=1000, out=exp.reduce((s,e)=>s+e[1],0)+facility, prev=50000;
+  const y=n=>n.toLocaleString();
+  return `<div class="right">${banner()}<div class="monthnav" style="border:0;padding:0"><span><button class="btn">◀</button> 2026年12月 <button class="btn">▶</button></span>
+    <span><button class="btn">年の収支（1〜12 月）</button> <button class="btn">初期残高: 2026年4月 30,000 円</button></span></div>
+    <div class="cards"><div class="card">前月からの繰越<b>${y(prev)}</b></div><div class="card">収入<b>${y(fees)}</b></div><div class="card">支出<b>${y(out)}</b></div>
+     <div class="card">その月の差額<b class="${fees-out<0?"red":""}">${fees-out<0?"−":""}${y(Math.abs(fees-out))}</b></div><div class="card" style="border-color:var(--blue)">翌月への繰越<b>${y(prev+fees-out)}</b></div></div>
+    <div class="grid2"><div class="box"><h3>支出の一覧</h3><table><tr><th>日付</th><th>区分</th><th class="num">金額</th><th>メモ</th><th></th></tr>
+     <tr><td>12/02</td><td>施設利用料</td><td class="num">500</td><td class="gray">確定した予約から自動（D-8）</td><td></td></tr>
+     <tr><td>12/09</td><td>施設利用料</td><td class="num">500</td><td class="gray">確定した予約から自動</td><td></td></tr>
+     <tr><td>12/03</td><td>教材・書籍代</td><td class="num">7,000</td><td>読書会の本</td><td><button class="btn" style="padding:0 6px">直す</button> <button class="btn danger" style="padding:0 6px" onclick="confirm('この経費を消します。元に戻せません。収支が変わります。')">消す</button></td></tr>
+     <tr><td>12/04</td><td>消耗品・通信費</td><td class="num">3,000</td><td></td><td></td></tr>
+     <tr><td>12/25</td><td>管理者の給与</td><td class="num">10,000</td><td></td><td></td></tr></table>
+     <div style="margin-top:6px"><input type="date"> <select><option>教材・書籍代</option><option>消耗品・通信費</option><option>管理者の給与</option><option>施設利用料</option><option>その他</option></select> <input placeholder="金額" size="6"> <input placeholder="メモ" size="8"> <button class="btn main">足す</button></div></div>
+    <div class="box"><h3>区分ごとの内訳</h3><table><tr><td>月会費（収入）</td><td class="num">${y(fees)}</td></tr><tr><td>施設利用料</td><td class="num">${y(facility)}</td></tr>${exp.map(e=>`<tr><td>${e[0]}</td><td class="num">${y(e[1])}</td></tr>`).join("")}</table>
+     <div class="gray" style="font-size:13px;margin-top:6px">差額 = 収入 − 支出。繰越 = 前月からの繰越 + 差額（D-13）</div></div></div></div>`;
+}
+
+function demo(k){if(k==="empty"){state.empty=true;state.tab="メンバー"}else if(k==="off"){state.empty=false;state.banner=null;state.dupRes=false}else state.banner=k;render()}
+render();
+</script>
+</body>
+</html>
