@@ -1,0 +1,4 @@
+# 改行コードをそろえる（Windows と CI の Linux で違いが出ないように）
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf

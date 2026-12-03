@@ -1,0 +1,29 @@
+# 秘密の情報（パスワード・APIキーなど）を置くファイルは GitHub に載せない
+.env
+.env.*
+!.env.example
+
+# 鍵ファイル
+*.pem
+*.key
+
+# 依存・ビルドの生成物
+node_modules/
+dist/
+build/
+.gradle/
+
+# テストの出力・ログ
+coverage/
+test-results/
+playwright-report/
+*.log
+
+# 自分の PC だけの Claude Code 設定
+.claude/settings.local.json
+
+# エディタ・OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
