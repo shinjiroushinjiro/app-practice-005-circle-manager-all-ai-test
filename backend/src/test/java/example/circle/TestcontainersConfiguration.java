@@ -13,7 +13,9 @@ class TestcontainersConfiguration {
 	@ServiceConnection
 	PostgreSQLContainer postgresContainer() {
 		// docker-compose.yml と同じ版にそろえる（「最新」にすると、知らない間に版が変わる）
-		return new PostgreSQLContainer(DockerImageName.parse("postgres:19.0"));
+		return new PostgreSQLContainer(DockerImageName.parse(
+				"postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328")
+			.asCompatibleSubstituteFor("postgres"));
 	}
 
 }
