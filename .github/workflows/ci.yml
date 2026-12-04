@@ -1,0 +1,81 @@
+# CI: PR と main への push のたびに、画面と API を確かめる。
+# まとめのジョブ check が緑にならないと、main にマージできない（ルールセットの必須チェック）。
+# 部品は版の名前ではなく SHA で固定する（中身のすり替えを防ぐ。2026-12-04 にユーザーが承認、#15）。
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# 読むだけの権限にする（CI がリポジトリを書き換えられないように）
+permissions:
+  contents: read
+
+# 同じ枝で新しく動いたら、古い方は止める
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: 画面（型・lint・テスト・build）
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # v7.1.0 にした理由: v7.2.0 は公開から 2 日だったため（ユーザーの決定、#15）
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.14.0
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      # package-lock.json のとおりに入れる。部品の処理は動かさない（.npmrc と同じ）
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  backend:
+    name: API（テスト・SpotBugs・build）
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: gradle
+      # build にはテストと SpotBugs も入る。テストの DB は Docker で立てる PostgreSQL 18.7
+      - run: ./gradlew build --no-daemon --console=plain
+
+  # まとめのジョブ。どちらかが失敗・取り消し・飛ばしになったら、赤にする
+  check:
+    name: check
+    if: always()
+    needs: [frontend, backend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 結果を確かめる
+        env:
+          FRONTEND: ${{ needs.frontend.result }}
+          BACKEND: ${{ needs.backend.result }}
+        run: |
+          echo "画面: $FRONTEND / API: $BACKEND"
+          if [ "$FRONTEND" != "success" ] || [ "$BACKEND" != "success" ]; then
+            echo "失敗したジョブがあります"
+            exit 1
+          fi
