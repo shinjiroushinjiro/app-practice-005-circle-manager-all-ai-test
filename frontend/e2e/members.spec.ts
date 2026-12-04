@@ -46,7 +46,7 @@ test('入力の間違いは、送らずに欄の近くに赤で出す', async ({
   await expect(page.getByText('名前を入れてください')).toBeVisible();
   await expect(page.getByLabel(/^名前/)).toHaveAttribute('aria-invalid', 'true');
   await expect(page.getByLabel(/^メモ/)).toHaveValue('空白だけの名前'); // 入力は残る
-  expect(posted).toBe(1); // 【確認用・すぐ戻す】
+  expect(posted).toBe(0);
   await page.screenshot({ path: 'test-results/members-invalid.png', fullPage: true });
 });
 
