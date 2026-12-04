@@ -25,6 +25,17 @@ if (await portInUse(8080)) {
   process.exit(1);
 }
 
+// 5173 で動いている画面は使い回すので、このアプリの画面かを題名で確かめる（003 など別のアプリの取り違えを防ぐ。レビューの指摘）
+if (await portInUse(5173)) {
+  const html = await fetch('http://127.0.0.1:5173/')
+    .then((r) => r.text())
+    .catch(() => '');
+  if (!html.includes('<title>架空まなびサークル 運営管理</title>')) {
+    console.error('5173 で別のアプリが動いています。止めてから npm run e2e を動かしてください。');
+    process.exit(1);
+  }
+}
+
 // DB の利用者名は、コンテナの中の値（.env から渡したもの）を使う。ここに秘密の値は書かない
 const createDb =
   'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "SELECT 1 FROM pg_database WHERE datname = \'circle_app_e2e\'" | grep -q 1' +

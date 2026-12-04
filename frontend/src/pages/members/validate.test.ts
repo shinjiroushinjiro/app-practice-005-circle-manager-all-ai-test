@@ -12,6 +12,7 @@ describe('validateMember', () => {
   it('名前は必須で、空白だけも断る', () => {
     expect(validateMember({ ...ok, name: '' }).name).toBe('名前を入れてください');
     expect(validateMember({ ...ok, name: '   ' }).name).toBe('名前を入れてください');
+    expect(validateMember({ ...ok, name: '　　' }).name).toBe('名前を入れてください'); // 全角の空白（サーバーと同じ）
   });
 
   it('名前は 50 文字までで、前後の空白は数えない', () => {

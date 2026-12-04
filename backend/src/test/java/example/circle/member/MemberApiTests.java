@@ -60,6 +60,22 @@ class MemberApiTests {
 	}
 
 	@Test
+	void 名前が全角の空白だけでも欄の断りにする() {
+		// レビューの指摘: 以前は @NotBlank を通り抜け、DB で断られて 500 になっていた
+		MvcTestResult r = post("/api/members", Map.of("name", "　　", "joinedOn", "2026-04-01"));
+		assertThat(r).hasStatus(400);
+		assertThat(r).bodyJson().extractingPath("$.fieldErrors.name").isEqualTo("名前を入れてください");
+	}
+
+	@Test
+	void 名前の50文字は前後の空白を除いて数える() {
+		// 画面（validate.ts）と同じ数え方
+		MvcTestResult r = post("/api/members", Map.of("name", " " + "架".repeat(50) + "　", "joinedOn", "2026-04-01"));
+		assertThat(r).hasStatus(201);
+		assertThat(r).bodyJson().extractingPath("$.name").isEqualTo("架".repeat(50));
+	}
+
+	@Test
 	void 名前は50文字まで() {
 		assertThat(post("/api/members", Map.of("name", "架".repeat(50), "joinedOn", "2026-04-01"))).hasStatus(201);
 		MvcTestResult r = post("/api/members", Map.of("name", "架".repeat(51), "joinedOn", "2026-04-01"));

@@ -38,12 +38,12 @@ public class MemberService {
 
 	@Transactional
 	public Member create(MemberRequests.Create req) {
-		return repository.insert(req.name().strip(), req.joinedOn(), memoOf(req.memo()));
+		return repository.insert(req.name(), req.joinedOn(), memoOf(req.memo()));
 	}
 
 	@Transactional
 	public Member update(long id, MemberRequests.Update req) {
-		return repository.update(id, req.version(), req.name().strip(), req.joinedOn(), memoOf(req.memo()))
+		return repository.update(id, req.version(), req.name(), req.joinedOn(), memoOf(req.memo()))
 			.orElseThrow(() -> whyNotChanged(id));
 	}
 

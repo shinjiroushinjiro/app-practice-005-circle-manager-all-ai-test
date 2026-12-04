@@ -22,10 +22,24 @@ public final class MemberRequests {
 	private MemberRequests() {
 	}
 
+	/**
+	 * 名前の前後の空白（全角の空白も）を、チェックの前に除く。
+	 * こうしないと、全角の空白だけの名前が @NotBlank（半角の空白しか見ない）を通り抜ける。
+	 * 50 文字も、除いた後で数える（画面の validate.ts と同じ）。
+	 */
+	static String stripName(String name) {
+		return name == null ? null : name.strip();
+	}
+
 	/** 追加 */
 	public record Create(@NotBlank(message = NAME_REQUIRED) @Size(max = 50, message = NAME_TOO_LONG) String name,
 			@NotNull(message = JOINED_REQUIRED) LocalDate joinedOn,
 			@Size(max = 2000, message = MEMO_TOO_LONG) String memo) {
+
+		public Create {
+			name = stripName(name);
+		}
+
 	}
 
 	/** 編集。version は、画面が読んだ時の版の番号 */
@@ -33,6 +47,11 @@ public final class MemberRequests {
 			@NotNull(message = JOINED_REQUIRED) LocalDate joinedOn,
 			@Size(max = 2000, message = MEMO_TOO_LONG) String memo,
 			@NotNull(message = "版の番号がありません。読み直してください") Integer version) {
+
+		public Update {
+			name = stripName(name);
+		}
+
 	}
 
 	/** 状態の変更 */
