@@ -61,11 +61,59 @@ jobs:
       # build にはテストと SpotBugs も入る。テストの DB は Docker で立てる PostgreSQL 18.7
       - run: ./gradlew build --no-daemon --console=plain
 
-  # まとめのジョブ。どちらかが失敗・取り消し・飛ばしになったら、赤にする
+  e2e:
+    name: 画面の自動テスト（Playwright・Edge）
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # CI の中だけの使い捨ての DB。パスワードは使わない（trust）。GitHub にパスワードの文字を載せないため（#28）
+    # この DB はジョブの中で数分だけ動き、127.0.0.1 だけで待ち受けるので、外からはつながらない
+    env:
+      DB_NAME: circle_app_e2e
+      DB_USER: circle_app
+      DB_PASSWORD: ""
+    services:
+      db:
+        # docker-compose.yml と同じ版・同じ digest にそろえる
+        image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+        env:
+          POSTGRES_DB: circle_app_e2e
+          POSTGRES_USER: circle_app
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U circle_app -d circle_app_e2e"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: gradle
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.14.0
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      # API を 1 つのファイルにまとめる（テストの後に確実に止められるように）
+      - run: ./gradlew bootJar --no-daemon --console=plain
+        working-directory: backend
+      - run: npm ci --ignore-scripts
+        working-directory: frontend
+      # ブラウザーは CI のサーバーに入っている Edge を使う（取得しない）。版は固定できないので、記録に出す
+      - run: microsoft-edge --version
+      # 準備（e2e/prepare.mjs）は手元用なので通さない
+      - run: npx playwright test
+        working-directory: frontend
+
+  # まとめのジョブ。どれかが失敗・取り消し・飛ばしになったら、赤にする
   check:
     name: check
     if: always()
-    needs: [frontend, backend]
+    needs: [frontend, backend, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -73,9 +121,10 @@ jobs:
         env:
           FRONTEND: ${{ needs.frontend.result }}
           BACKEND: ${{ needs.backend.result }}
+          E2E: ${{ needs.e2e.result }}
         run: |
-          echo "画面: $FRONTEND / API: $BACKEND"
-          if [ "$FRONTEND" != "success" ] || [ "$BACKEND" != "success" ]; then
+          echo "画面: $FRONTEND / API: $BACKEND / 自動テスト: $E2E"
+          if [ "$FRONTEND" != "success" ] || [ "$BACKEND" != "success" ] || [ "$E2E" != "success" ]; then
             echo "失敗したジョブがあります"
             exit 1
           fi

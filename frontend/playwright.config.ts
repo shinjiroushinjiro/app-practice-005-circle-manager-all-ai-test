@@ -10,6 +10,8 @@ const APP = 'http://127.0.0.1:5173';
 
 export default defineConfig({
   testDir: 'e2e',
+  // CI では test.only を禁止する（消し忘れると 1 件だけ動いて緑になるため）
+  forbidOnly: Boolean(process.env.CI),
   // DB を 1 つ共有するので、1 つずつ順に動かす
   fullyParallel: false,
   workers: 1,
