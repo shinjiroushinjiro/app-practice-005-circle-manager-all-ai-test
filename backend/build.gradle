@@ -49,4 +49,6 @@ tasks.named('test') {
 // バグになりやすい書き方を探す。見つかったら失敗にする
 spotbugs {
 	ignoreFailures = false
+	// 確かめたうえで対象外にする指摘（理由はファイルの中）
+	excludeFilter = file("config/spotbugs/exclude.xml")
 }

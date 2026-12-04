@@ -17,5 +17,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    // e2e/ は Playwright のテスト（npm run e2e）。Vitest では動かさない
+    include: ['src/**/*.test.ts'],
   },
 });

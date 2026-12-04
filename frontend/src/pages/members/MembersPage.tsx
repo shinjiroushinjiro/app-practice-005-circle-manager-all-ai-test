@@ -1,0 +1,401 @@
+// メンバーの画面（要件定義書 2.2・5 章、screen-design.md の案 2）。#19
+// 左に一覧、右に詳細と編集。別のページに移らず、同じ画面の右側で直す。
+import { useCallback, useEffect, useState } from 'react';
+import { ApiFailure, NETWORK_MESSAGE } from '../../api/client';
+import {
+  STATUS_LABEL,
+  changeMemberStatus,
+  createMember,
+  deleteMember,
+  getMember,
+  listMembers,
+  updateMember,
+  type Member,
+  type MemberInput,
+  type MemberStatus,
+} from '../../api/members';
+import { FailureBar } from '../../components/FailureBar';
+import { formatDate, todayInTokyo } from '../../format';
+import { MEMO_MAX, NAME_MAX, normalizeMember, validateMember, type MemberFieldErrors } from './validate';
+
+type Selection = { mode: 'none' } | { mode: 'new' } | { mode: 'edit'; member: Member };
+
+/** 右側の上の赤い帯。action は帯のボタン（読み直す など） */
+type Bar = { message: string; action?: 'reloadMember' | 'reloadList' };
+
+const emptyForm = (): MemberInput => ({ name: '', joinedOn: todayInTokyo(), memo: '' });
+const formOf = (m: Member): MemberInput => ({ name: m.name, joinedOn: m.joinedOn, memo: m.memo });
+
+function sameForm(a: MemberInput, b: MemberInput): boolean {
+  return a.name === b.name && a.joinedOn === b.joinedOn && a.memo === b.memo;
+}
+
+export function MembersPage() {
+  const [includeLeft, setIncludeLeft] = useState(false);
+  const [members, setMembers] = useState<Member[] | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
+  const [selection, setSelection] = useState<Selection>({ mode: 'none' });
+  const [form, setForm] = useState<MemberInput>(emptyForm);
+  const [fieldErrors, setFieldErrors] = useState<MemberFieldErrors>({});
+  const [bar, setBar] = useState<Bar | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const dirty =
+    selection.mode === 'new'
+      ? !sameForm(form, { ...emptyForm(), joinedOn: form.joinedOn }) // 入会日の初期値だけなら、まだ何も書いていない
+      : selection.mode === 'edit' && !sameForm(form, formOf(selection.member));
+
+  const reloadList = useCallback(async () => {
+    try {
+      setMembers(await listMembers(includeLeft));
+      setListError(null);
+    } catch (e) {
+      setListError(e instanceof ApiFailure ? e.message : NETWORK_MESSAGE);
+    }
+  }, [includeLeft]);
+
+  useEffect(() => {
+    // 開いた時と「退会も見せる」を変えた時に読み直す
+    void reloadList();
+  }, [reloadList]);
+
+  // 保存していない変更があるまま、タブやウィンドウを閉じようとしたら止める
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  /** 保存していない変更を捨ててよいか聞く（間違える前に気づける） */
+  function okToLeave(): boolean {
+    return !dirty || window.confirm('保存していない変更があります。捨てて移りますか？');
+  }
+
+  function open(next: Selection) {
+    setSelection(next);
+    setForm(next.mode === 'edit' ? formOf(next.member) : emptyForm());
+    setFieldErrors({});
+    setBar(null);
+    setDone(null);
+  }
+
+  /** 失敗を、帯か欄の近くに出す。入力した内容は消さない */
+  function showFailure(e: unknown) {
+    if (!(e instanceof ApiFailure)) {
+      setBar({ message: NETWORK_MESSAGE });
+      return;
+    }
+    if (e.kind === 'validation' && Object.keys(e.fieldErrors).length > 0) {
+      setFieldErrors(e.fieldErrors);
+      return;
+    }
+    if (e.kind === 'stale') setBar({ message: e.message, action: 'reloadMember' });
+    else if (e.kind === 'notFound') setBar({ message: e.message, action: 'reloadList' });
+    else setBar({ message: e.message });
+  }
+
+  /** 送っている間はボタンを押せなくする（2 度押しを防ぐ） */
+  async function run(task: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    setDone(null);
+    try {
+      await task();
+    } catch (e) {
+      showFailure(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function save() {
+    const errors = validateMember(form);
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) return;
+    const input = normalizeMember(form);
+    void run(async () => {
+      const saved =
+        selection.mode === 'edit'
+          ? await updateMember(selection.member.id, selection.member.version, input)
+          : await createMember(input);
+      setSelection({ mode: 'edit', member: saved });
+      setForm(formOf(saved));
+      setBar(null);
+      setDone(selection.mode === 'edit' ? '保存しました' : '追加しました');
+      await reloadList();
+    });
+  }
+
+  function changeStatus(member: Member, next: MemberStatus) {
+    if (
+      next === 'LEFT' &&
+      !window.confirm(`${member.name} さんを退会にします。元に戻せません。過去の出欠と会費の記録は残ります。`)
+    ) {
+      return;
+    }
+    void run(async () => {
+      const saved = await changeMemberStatus(member.id, member.version, next);
+      // 編集中でまだ保存していない欄（form）は、そのまま残る
+      setSelection({ mode: 'edit', member: saved });
+      setBar(null);
+      setDone(`${STATUS_LABEL[next]}にしました`);
+      await reloadList();
+    });
+  }
+
+  function remove(member: Member) {
+    if (
+      !window.confirm(
+        `${member.name} さんの登録を消します。元に戻せません。\n登録の間違いのときだけ使ってください（やめた人は「退会にする」）。`,
+      )
+    ) {
+      return;
+    }
+    void run(async () => {
+      await deleteMember(member.id, member.version);
+      open({ mode: 'none' });
+      setDone('消しました');
+      await reloadList();
+    });
+  }
+
+  function onBarAction() {
+    if (!bar?.action) return;
+    if (bar.action === 'reloadList') {
+      void run(async () => {
+        open({ mode: 'none' });
+        await reloadList();
+      });
+      return;
+    }
+    if (selection.mode !== 'edit') return;
+    const id = selection.member.id;
+    void run(async () => {
+      // 読み直すと、この画面で書いた内容は新しい内容に置きかわる（押す前の文で伝えている）
+      const fresh = await getMember(id);
+      open({ mode: 'edit', member: fresh });
+      await reloadList();
+    });
+  }
+
+  return (
+    <div className="cols">
+      <section className="left" aria-label="メンバーの一覧">
+        <div className="left-head">
+          メンバー
+          <button type="button" className="btn main" disabled={busy} onClick={() => okToLeave() && open({ mode: 'new' })}>
+            ＋ 追加
+          </button>
+        </div>
+        <div className="filter">
+          <label style={{ display: 'inline', marginTop: 0 }}>
+            <input type="checkbox" checked={includeLeft} onChange={(e) => setIncludeLeft(e.target.checked)} /> 退会した人も見せる
+          </label>
+        </div>
+        <MemberList
+          members={members}
+          listError={listError}
+          selectedId={selection.mode === 'edit' ? selection.member.id : null}
+          onSelect={(m) => okToLeave() && open({ mode: 'edit', member: m })}
+          onRetry={() => void reloadList()}
+        />
+      </section>
+
+      <section className="right" aria-label="メンバーの詳細">
+        {bar && (
+          <FailureBar
+            message={bar.action === 'reloadMember' ? `${bar.message}（読み直すと、この画面で書いた内容は消えます）` : bar.message}
+            actionLabel={bar.action === 'reloadMember' ? '読み直す' : bar.action === 'reloadList' ? '一覧を読み直す' : undefined}
+            onAction={onBarAction}
+            disabled={busy}
+          />
+        )}
+        {selection.mode === 'none' ? (
+          <div className="empty">
+            {done && <p>{done}</p>}
+            {members?.length === 0 && !includeLeft ? (
+              <>
+                <p>メンバーはまだいません。</p>
+                <button type="button" className="btn main" onClick={() => open({ mode: 'new' })}>
+                  ＋ メンバーを追加
+                </button>
+              </>
+            ) : (
+              <p>左の一覧からメンバーを選ぶか、「＋ 追加」を押してください。</p>
+            )}
+          </div>
+        ) : (
+          <>
+            <h2>{selection.mode === 'new' ? 'メンバーを追加' : selection.member.name}</h2>
+            <MemberForm
+              form={form}
+              errors={fieldErrors}
+              disabled={busy}
+              onChange={(f) => {
+                setForm(f);
+                setDone(null);
+              }}
+            />
+            <div className="actions">
+              <button type="button" className="btn main" disabled={busy || !dirty} onClick={save}>
+                {selection.mode === 'new' ? '追加する' : '保存'}
+              </button>
+              {busy && <span className="gray">送っています…</span>}
+              {done && !busy && <span className="ok" role="status">{done}</span>}
+              {dirty && !busy && <span className="yellow">保存していない変更があります</span>}
+            </div>
+            {selection.mode === 'edit' && (
+              <StatusBox member={selection.member} busy={busy} onChange={changeStatus} onDelete={remove} />
+            )}
+          </>
+        )}
+      </section>
+    </div>
+  );
+}
+
+type ListProps = {
+  members: Member[] | null;
+  listError: string | null;
+  selectedId: number | null;
+  onSelect: (m: Member) => void;
+  onRetry: () => void;
+};
+
+function MemberList({ members, listError, selectedId, onSelect, onRetry }: ListProps) {
+  if (listError) {
+    return (
+      <div style={{ padding: 10 }}>
+        <div className="err" role="alert">
+          {listError}
+        </div>
+        <button type="button" className="btn" onClick={onRetry}>
+          もう一度読み込む
+        </button>
+      </div>
+    );
+  }
+  if (members === null) return <p className="gray" style={{ padding: 10 }}>読み込み中…</p>;
+  if (members.length === 0) return <p className="gray" style={{ padding: 10 }}>まだいません</p>;
+  return (
+    <>
+      <div className="row-head" aria-hidden="true">
+        <span>名前</span>
+        <span>状態</span>
+        <span>最後の出席</span>
+      </div>
+      <ul className="rows">
+        {members.map((m) => (
+          <li key={m.id}>
+            <button
+              type="button"
+              className="row"
+              aria-current={m.id === selectedId}
+              onClick={() => onSelect(m)}
+            >
+              <span className={m.status === 'LEFT' ? 'gray' : ''}>{m.name}</span>
+              <span className={m.status === 'ACTIVE' ? '' : 'gray'}>{STATUS_LABEL[m.status]}</span>
+              <span className="gray">{formatDate(m.lastAttendedOn)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+type FormProps = {
+  form: MemberInput;
+  errors: MemberFieldErrors;
+  disabled: boolean;
+  onChange: (f: MemberInput) => void;
+};
+
+function MemberForm({ form, errors, disabled, onChange }: FormProps) {
+  return (
+    <div>
+      <label htmlFor="member-name">名前（必須、{NAME_MAX} 文字まで）</label>
+      <input
+        id="member-name"
+        className="name"
+        value={form.name}
+        disabled={disabled}
+        aria-invalid={Boolean(errors.name)}
+        aria-describedby={errors.name ? 'member-name-err' : undefined}
+        onChange={(e) => onChange({ ...form, name: e.target.value })}
+      />
+      {errors.name && <div id="member-name-err" className="err">{errors.name}</div>}
+
+      <label htmlFor="member-joined">入会日（必須。この日より後の活動から対象になります）</label>
+      <input
+        id="member-joined"
+        type="date"
+        value={form.joinedOn}
+        disabled={disabled}
+        aria-invalid={Boolean(errors.joinedOn)}
+        aria-describedby={errors.joinedOn ? 'member-joined-err' : undefined}
+        onChange={(e) => onChange({ ...form, joinedOn: e.target.value })}
+      />
+      {errors.joinedOn && <div id="member-joined-err" className="err">{errors.joinedOn}</div>}
+
+      <label htmlFor="member-memo">メモ（休止・退会のいきさつなど）</label>
+      <textarea
+        id="member-memo"
+        value={form.memo}
+        disabled={disabled}
+        aria-invalid={Boolean(errors.memo)}
+        aria-describedby={errors.memo ? 'member-memo-err' : undefined}
+        onChange={(e) => onChange({ ...form, memo: e.target.value })}
+      />
+      <div className={form.memo.length > MEMO_MAX ? 'count red' : 'count'}>
+        {form.memo.length.toLocaleString('ja-JP')} / {MEMO_MAX.toLocaleString('ja-JP')} 文字
+      </div>
+      {errors.memo && <div id="member-memo-err" className="err">{errors.memo}</div>}
+    </div>
+  );
+}
+
+type StatusProps = {
+  member: Member;
+  busy: boolean;
+  onChange: (m: Member, next: MemberStatus) => void;
+  onDelete: (m: Member) => void;
+};
+
+function StatusBox({ member, busy, onChange, onDelete }: StatusProps) {
+  return (
+    <>
+      <div className="box">
+        <h3>状態: {STATUS_LABEL[member.status]}</h3>
+        {member.status === 'LEFT' ? (
+          <div className="gray">退会した人は戻せません。再入会は新しいメンバーとして追加してください。</div>
+        ) : (
+          <>
+            {member.status === 'ACTIVE' ? (
+              <button type="button" className="btn" disabled={busy} onClick={() => onChange(member, 'PAUSED')}>
+                休止にする
+              </button>
+            ) : (
+              <button type="button" className="btn" disabled={busy} onClick={() => onChange(member, 'ACTIVE')}>
+                在籍に戻す
+              </button>
+            )}{' '}
+            <button type="button" className="btn danger" disabled={busy} onClick={() => onChange(member, 'LEFT')}>
+              退会にする
+            </button>
+            <div className="note">退会は元に戻せません。過去の出欠と会費の記録は残ります。</div>
+          </>
+        )}
+      </div>
+      <div className="box">
+        <h3>登録の間違いを消す</h3>
+        <button type="button" className="btn quiet" disabled={busy} onClick={() => onDelete(member)}>
+          この登録を消す
+        </button>
+        <div className="note">出欠や会費の記録がある人は消せません（退会にしてください）。</div>
+      </div>
+    </>
+  );
+}
