@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SpotBugs で、確かめたうえで対象外にする指摘（#19）。広げるときは理由を書く。
+  EI_EXPOSE_REP2: Spring の部品（Controller・Service・Repository）が、コンストラクターで受け取った部品を持つ書き方。
+  部品は Spring が 1 つだけ作って渡すもので、外から書き換えられる心配はない（よく知られた誤検知）。
+-->
+<FindBugsFilter>
+  <Match>
+    <Class name="~example\.circle\..*(Controller|Service|Repository)" />
+    <Bug pattern="EI_EXPOSE_REP2" />
+  </Match>
+</FindBugsFilter>
