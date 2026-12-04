@@ -414,7 +414,8 @@ app-practice-005-circle-manager-all-ai-test/   … 手元のフォルダー名�
 │   │   ├── pages/              … 活動・メンバー・会費・会場・収支（上のタブ 5 つ）
 │   │   ├── components/         … 共通の部品（断りの表示など）
 │   │   └── api/                … API を呼ぶ所
-│   └── e2e/                    … 画面から DB までのテスト
+│   ├── playwright.config.ts    … 画面の自動テストの設定（安全の決まりを書く）
+│   └── e2e/                    … 画面から DB までのテスト（テスト専用の DB を使う）
 ├── docs/                       … 要件・進捗・品質の記録
 ├── docker-compose.yml          … PostgreSQL（127.0.0.1:5432 だけ）
 ├── .env.example                … 接続情報の見本（ダミー値）。本物は .env（Git に載せない）
@@ -432,8 +433,9 @@ flowchart LR
   subgraph pc["自分のパソコン 1 台（外から見えない）"]
     vite["画面: Vite<br/>127.0.0.1:5173"]
     api["API: Spring Boot<br/>127.0.0.1:8080"]
-    subgraph docker["Docker（データはボリュームに保存）"]
-      db[("PostgreSQL<br/>127.0.0.1:5432")]
+    e2e["画面の自動テスト: Playwright<br/>PC の Edge（使い捨てのプロファイル）"]
+    subgraph docker["Docker（データはボリューム circle-manager_db-data に保存）"]
+      db[("PostgreSQL<br/>127.0.0.1:5432<br/>普段: circle_app ／ テスト: circle_app_e2e")]
     end
   end
   subgraph gh["GitHub（公開・無料）"]
@@ -443,6 +445,7 @@ flowchart LR
   user --> vite
   vite -- "/api を転送" --> api
   api -- "接続情報は .env" --> db
+  e2e -- "127.0.0.1 だけ" --> vite
   repo --> ci
 ```
 
@@ -453,7 +456,7 @@ flowchart LR
 | 5432 | DB（PostgreSQL） | `127.0.0.1` だけ |
 
 - 003 も 5432 と 8080 を使う。同時には動かさない（競合したら CLAUDE.md のポートのルールで止める）。
-- CLAUDE.md のポートの表とフックの番号は、段階 1 の最初のコードの PR で 8080・5432 を足す。
+- 画面の自動テスト（`npm run e2e`、#19）は、API を `e2e` の設定で起動し、テスト専用の DB `circle_app_e2e` だけを使う。普段の API が 8080 で動いていたら始めない（普段の記録に触れないため）。ブラウザーは PC の Edge を毎回使い捨てのプロファイルで使い、`127.0.0.1` 以外にはつながせない（2026-12-04 にユーザーと決めた）。CI ではまだ動かさない（別の Issue）。
 - 注意: データは Docker のボリュームにだけある。ボリュームを消すと記録が消える（自動のバックアップは作らない、1 章）。README の動かし方に、消さないよう書く。
 
 ## 7. 依頼文との対応（ずれを防ぐ）
