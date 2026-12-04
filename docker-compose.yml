@@ -1,0 +1,24 @@
+# DB（PostgreSQL）を動かす設定。起動は `docker compose up -d`。
+# 接続情報は .env から読む（見本は .env.example）。
+# 注意: 記録はボリューム db-data にだけある。`docker compose down -v` やボリュームの削除をすると、記録が消える。
+# 注意: PostgreSQL の版を下げると、前の版のデータは読めず起動しない（19.0→18.7 で起きた。#15）。
+# 名前を固定する。書かないとフォルダー名から決まり、フォルダー名を変えるとボリュームも別物になる。
+name: circle-manager
+services:
+  db:
+    # 18.7 にする理由: Flyway 12.11.0 が確かめた PostgreSQL は 18 まで（19.0 では警告が出た。#15）
+    # @sha256:… は中身ごとに決まる番号。同じ名前のまま中身がすり替わっても、使わずに止まる。
+    image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    environment:
+      POSTGRES_DB: ${DB_NAME:?.env に DB_NAME を書いてください}
+      POSTGRES_USER: ${DB_USER:?.env に DB_USER を書いてください}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?.env に DB_PASSWORD を書いてください}
+    ports:
+      # 自分のパソコンの中からだけつなげる（外からは見えない）
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql
+    restart: unless-stopped
+
+volumes:
+  db-data:
