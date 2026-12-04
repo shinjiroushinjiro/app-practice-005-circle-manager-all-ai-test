@@ -1,0 +1,19 @@
+# DB（PostgreSQL）を動かす設定。起動は `docker compose up -d`。
+# 接続情報は .env から読む（見本は .env.example）。
+# 注意: 記録はボリューム db-data にだけある。`docker compose down -v` やボリュームの削除をすると、記録が消える。
+services:
+  db:
+    image: postgres:19.0
+    environment:
+      POSTGRES_DB: ${DB_NAME:?.env に DB_NAME を書いてください}
+      POSTGRES_USER: ${DB_USER:?.env に DB_USER を書いてください}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?.env に DB_PASSWORD を書いてください}
+    ports:
+      # 自分のパソコンの中からだけつなげる（外からは見えない）
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql
+    restart: unless-stopped
+
+volumes:
+  db-data:

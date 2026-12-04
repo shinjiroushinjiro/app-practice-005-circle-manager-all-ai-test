@@ -52,7 +52,8 @@
 | サーバー | ポート | 起動方法 |
 |---|---|---|
 | 画面（Vite） | 5173 | `npm run dev` |
-| （API・DB を使うなら、ここに足す） | | |
+| API（Spring Boot） | 8080 | `backend` で `.\gradlew.bat bootRun` |
+| DB（PostgreSQL、Docker） | 5432 | `docker compose up -d` |
 
 - 別のポートで起動しない（`--port`、`PORT=` などで変えない）。
 - 競合したら、使っているプロセスを調べて（`Get-NetTCPConnection -LocalPort <ポート> -State Listen`）、このアプリのものなら止める。関係なさそうなら、止める前にユーザーに確認する。
