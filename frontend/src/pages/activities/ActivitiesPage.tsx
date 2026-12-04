@@ -60,15 +60,24 @@ export function ActivitiesPage({ active }: { active: boolean }) {
   const [listError, setListError] = useState<string | null>(null);
   const [selection, setSelection] = useState<Selection>({ mode: 'none' });
   const [form, setForm] = useState<ActivityInput>(emptyForm);
+  // 欄を作った時の値と版。変更の有無はこれと比べ、保存はこの版で送る（後から新しい版を読んでも、書きかけを古い版の上に黙って重ねない。#30 のレビュー）
+  const [base, setBase] = useState<{ form: ActivityInput; version: number | null }>(() => ({ form: emptyForm(), version: null }));
   const [fieldErrors, setFieldErrors] = useState<ActivityFieldErrors>({});
   const [bar, setBar] = useState<Bar | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const dirty =
-    selection.mode === 'new'
-      ? form.title !== '' || form.content !== ''
-      : selection.mode === 'edit' && !sameForm(form, formOf(selection.detail.activity));
+  const dirty = selection.mode !== 'none' && !sameForm(form, base.form);
+
+  // 待っている間に変わる値は、最新を ref で読む
+  const formRef = useRef(form);
+  formRef.current = form;
+  const baseRef = useRef(base);
+  baseRef.current = base;
+  // 利用者が自分で活動を選んだか「追加」を押したら、開いた時の自動の選択はしない
+  const userChose = useRef(false);
+  // 詳細を入れ替えるたびに増やす。読み直しの結果が、その後の操作より古ければ捨てる
+  const detailSeq = useRef(0);
 
   // 一覧は、いつ始めても今の月で読み、最後に始めた分の結果だけを入れる（#22 と同じ守り）
   const monthRef = useRef(month);
@@ -103,7 +112,7 @@ export function ActivitiesPage({ active }: { active: boolean }) {
         if (next) {
           setMonth(monthOf(next.heldOn));
           const detail = await getActivity(next.id);
-          if (!cancelled) openDetail(detail);
+          if (!cancelled && !userChose.current) openDetail(detail);
         } else {
           setMonth(monthOf(todayInTokyo()));
         }
@@ -145,28 +154,45 @@ export function ActivitiesPage({ active }: { active: boolean }) {
     setDone(null);
   }
 
+  function select(next: Selection) {
+    detailSeq.current += 1;
+    setSelection(next);
+  }
+
+  function startForm(f: ActivityInput, version: number | null) {
+    setForm(f);
+    setBase({ form: f, version });
+  }
+
   function openDetail(detail: ActivityDetail) {
-    setSelection({ mode: 'edit', detail });
-    setForm(formOf(detail.activity));
+    select({ mode: 'edit', detail });
+    startForm(formOf(detail.activity), detail.activity.version);
     resetMessages();
   }
 
   function openNew() {
-    setSelection({ mode: 'new' });
-    setForm(emptyForm());
+    userChose.current = true;
+    select({ mode: 'new' });
+    startForm(emptyForm(), null);
     resetMessages();
   }
 
-  /** 出欠と人数だけ新しくする。書きかけの欄（form）は消さない */
+  /**
+   * 出欠と人数を新しくする。書きかけが無ければ、欄も新しい版で作り直す。
+   * 書きかけがあれば欄と版はそのまま（保存すると古い版で送られ、他の画面の変更を黙って消さずに断られる）
+   */
   function applyDetail(detail: ActivityDetail) {
-    setSelection({ mode: 'edit', detail });
+    select({ mode: 'edit', detail });
+    if (sameForm(formRef.current, baseRef.current.form)) startForm(formOf(detail.activity), detail.activity.version);
   }
 
   async function refreshDetail(id: number) {
+    const seq = ++detailSeq.current;
     try {
-      applyDetail(await getActivity(id));
+      const detail = await getActivity(id);
+      if (seq === detailSeq.current) applyDetail(detail);
     } catch (e) {
-      showFailure(e);
+      if (seq === detailSeq.current) showFailure(e);
     }
   }
 
@@ -204,8 +230,10 @@ export function ActivitiesPage({ active }: { active: boolean }) {
     if (Object.keys(errors).length > 0) return;
     const input = normalizeActivity(form);
     const editing = selection.mode === 'edit' ? selection.detail.activity : null;
+    const version = base.version;
     void run(async () => {
-      const saved = editing ? await updateActivity(editing.id, editing.version, input) : await createActivity(input);
+      const saved =
+        editing ? await updateActivity(editing.id, version ?? editing.version, input) : await createActivity(input);
       openDetail(saved);
       setDone(editing ? '保存しました' : '追加しました');
       if (monthOf(saved.activity.heldOn) !== monthRef.current) setMonth(monthOf(saved.activity.heldOn));
@@ -237,7 +265,7 @@ export function ActivitiesPage({ active }: { active: boolean }) {
     }
     void run(async () => {
       await deleteActivity(a.id, a.version);
-      setSelection({ mode: 'none' });
+      select({ mode: 'none' });
       resetMessages();
       setDone('消しました');
       await reloadList();
@@ -248,7 +276,7 @@ export function ActivitiesPage({ active }: { active: boolean }) {
     if (!bar?.action) return;
     if (bar.action === 'reloadList' || selection.mode !== 'edit') {
       void run(async () => {
-        setSelection({ mode: 'none' });
+        select({ mode: 'none' });
         resetMessages();
         await reloadList();
       });
@@ -298,6 +326,7 @@ export function ActivitiesPage({ active }: { active: boolean }) {
           selectedId={selectedId}
           onSelect={(a) => {
             if (!okToLeave()) return;
+            userChose.current = true;
             void run(async () => openDetail(await getActivity(a.id)));
           }}
           onRetry={() => void reloadList()}

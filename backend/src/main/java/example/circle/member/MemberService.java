@@ -49,6 +49,7 @@ public class MemberService {
 
 	@Transactional
 	public Member create(MemberRequests.Create req) {
+		attendances.lockTargets(); // 活動の追加と同時でも、対象者が抜けないように（#30）
 		Member created = repository.insert(req.name(), req.joinedOn(), memoOf(req.memo()));
 		// 新しい人は在籍。まだ来ていない活動（入会日以降）の対象に足す
 		attendances.addFutureForMember(created.id(), today());
@@ -57,6 +58,7 @@ public class MemberService {
 
 	@Transactional
 	public Member update(long id, MemberRequests.Update req) {
+		attendances.lockTargets();
 		Member saved = repository.update(id, req.version(), req.name(), req.joinedOn(), memoOf(req.memo()))
 			.orElseThrow(() -> whyNotChanged(id));
 		// 入会日が変わったら、まだ来ていない活動の対象を合わせる（在籍の人だけ）
@@ -80,6 +82,7 @@ public class MemberService {
 			throw ApiException.rule("すでにその状態です");
 		}
 		// 読んだ後に他で変わっていたら、ここで空になる（同時の操作）
+		attendances.lockTargets();
 		Member saved = repository.updateStatus(id, req.version(), req.status()).orElseThrow(() -> whyNotChanged(id));
 		if (saved.status() == MemberStatus.ACTIVE) {
 			attendances.addFutureForMember(id, today());
@@ -98,6 +101,7 @@ public class MemberService {
 	@Transactional
 	public void delete(long id, int version) {
 		int deleted;
+		attendances.lockTargets();
 		try {
 			attendances.removeFutureForMember(id, today());
 			deleted = repository.delete(id, version);

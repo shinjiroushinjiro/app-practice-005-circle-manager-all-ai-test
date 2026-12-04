@@ -52,6 +52,7 @@ public class ActivityService {
 	@Transactional
 	public ActivityDetail create(ActivityRequests.Create req) {
 		checkTimes(req.startTime(), req.endTime());
+		attendances.lockTargets();
 		long id = activities.insert(req.heldOn(), req.startTime(), req.endTime(), req.category(), req.title(),
 				contentOf(req.content()));
 		attendances.insertForNewActivity(id, req.heldOn());
@@ -62,6 +63,11 @@ public class ActivityService {
 	@Transactional
 	public ActivityDetail update(long id, ActivityRequests.Update req) {
 		checkTimes(req.startTime(), req.endTime());
+		Activity before = activities.findById(id).orElseThrow(() -> ApiException.notFound(WHAT));
+		// 過ぎた活動を先の日付へ動かすと、消せてしまう（4.3）。過去の記録を守るため、日付だけは変えさせない
+		if (before.heldOn().isBefore(TimeConfig.today(clock)) && !before.heldOn().equals(req.heldOn())) {
+			throw ApiException.invalidField("heldOn", "過ぎた活動の日付は変えられません");
+		}
 		int n = activities.update(id, req.version(), req.heldOn(), req.startTime(), req.endTime(), req.category(),
 				req.title(), contentOf(req.content()));
 		if (n == 0) {
@@ -94,8 +100,9 @@ public class ActivityService {
 	/** 欠席の付け外し（A-3）。中止の活動と、対象者でない人は断る（5.2） */
 	@Transactional
 	public ActivityDetail changeAbsent(long id, long memberId, boolean absent) {
-		Activity a = activities.findById(id).orElseThrow(() -> ApiException.notFound(WHAT));
-		if (a.cancelled()) {
+		// 中止と同時に押されても、中止の活動の出欠が変わらないよう、行に鍵を掛けてから読む（5.2）
+		boolean cancelled = activities.lockAndReadCancelled(id).orElseThrow(() -> ApiException.notFound(WHAT));
+		if (cancelled) {
 			throw ApiException.rule("中止の活動の出欠は変えられません（中止を外せば変えられます）");
 		}
 		if (attendances.setAbsent(id, memberId, absent) == 0) {

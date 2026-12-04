@@ -199,6 +199,22 @@ class ActivityApiTests {
 		assertThat(count("SELECT count(*) FROM attendances WHERE activity_id = " + future)).isZero();
 	}
 
+	@Test
+	void 過ぎた活動の日付は変えられず_題名は直せる() {
+		long past = activity(today.minusDays(1)).at("/activity/id").asLong();
+		Map<String, Object> moved = new HashMap<>(activityBody(today.plusDays(1), "19:00", "21:00", "架空の読書会"));
+		moved.put("version", 0);
+		MvcTestResult r = put("/api/activities/" + past, moved);
+		assertThat(r).hasStatus(400);
+		assertThat(r).bodyJson().extractingPath("$.fieldErrors.heldOn").isEqualTo("過ぎた活動の日付は変えられません");
+		// 先へ動かして消す、という抜け道は無い
+		assertThat(mvc.delete().uri("/api/activities/" + past + "?version=0").exchange()).hasStatus(409);
+
+		Map<String, Object> renamed = new HashMap<>(activityBody(today.minusDays(1), "19:00", "21:00", "題名だけ直す"));
+		renamed.put("version", 0);
+		assertThat(put("/api/activities/" + past, renamed)).hasStatus(200);
+	}
+
 	// ---- メンバーの変化に合わせる（A-6・D-14・D-16・D-17） ----
 
 	@Test

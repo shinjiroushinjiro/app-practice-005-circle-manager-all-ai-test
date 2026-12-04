@@ -16,10 +16,21 @@ import example.circle.member.MemberStatus;
 @Repository
 public class AttendanceRepository {
 
+	/** 順番待ちの鍵の番号（このアプリの中で、ほかと重ならない数） */
+	private static final long TARGETS_LOCK = 30_001L;
+
 	private final JdbcClient jdbc;
 
 	public AttendanceRepository(JdbcClient jdbc) {
 		this.jdbc = jdbc;
+	}
+
+	/**
+	 * 対象者を決める処理どうしを、1 つずつ順に行う（トランザクションが終わるまで待たせる）。
+	 * 活動の追加と、メンバーの追加・在籍に戻すが同時に起きると、互いに相手の書きかけが見えず、対象者が抜けるため（#30 のレビュー）。
+	 */
+	public void lockTargets() {
+		jdbc.sql("SELECT pg_advisory_xact_lock(:key)").param("key", TARGETS_LOCK).query(Object.class).single();
 	}
 
 	/** 活動を作った時: その時点で在籍し、活動の日までに入会した人を対象にする（A-2） */

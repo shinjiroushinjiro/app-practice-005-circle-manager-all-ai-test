@@ -51,6 +51,14 @@ public class ActivityRepository {
 			.optional();
 	}
 
+	/** 中止かどうかを読み、トランザクションが終わるまで、その行の中止の付け外しを待たせる。無ければ空 */
+	public Optional<Boolean> lockAndReadCancelled(long id) {
+		return jdbc.sql("SELECT cancelled FROM activities WHERE id = :id FOR SHARE")
+			.param("id", id)
+			.query(Boolean.class)
+			.optional();
+	}
+
 	public Optional<Activity> findById(long id) {
 		return jdbc.sql(SELECT + " WHERE a.id = :id" + GROUP_ORDER)
 			.param("id", id)

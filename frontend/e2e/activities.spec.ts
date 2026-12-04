@@ -145,3 +145,57 @@ test('2 つのタブで同じ活動を直すと、後の方を断る', async ({ 
   await expect(other.getByRole('alert')).toContainText('他の画面で変わりました');
   await expect(other.getByLabel(/^内容/)).toHaveValue('古いタブで書いた内容');
 });
+
+test('他のタブで直された後に欠席を押すと、欄も新しい内容になり、古い題名で上書きしない', async ({ page, context, request }) => {
+  await addMemberByApi(request, '架空 一郎');
+  await addActivityByApi(request, '架空の会', dayFromToday(2));
+  await page.goto('/');
+  await expect(detail(page).getByRole('heading', { level: 2 })).toContainText('架空の会');
+
+  const other = await context.newPage();
+  await other.goto('/');
+  await other.getByLabel(/^題名/).fill('架空の会（他のタブで改名）');
+  await other.getByRole('button', { name: '保存' }).click();
+  await expect(other.getByRole('region', { name: '活動の詳細' }).getByRole('status')).toHaveText('保存しました');
+
+  await page.getByRole('button', { name: '架空 一郎 を欠席にする' }).click();
+  await expect(counts(page)).toHaveText('出欠: 出席予定 0 人／欠席 1 人（対象 1 人）');
+  await expect(page.getByLabel(/^題名/)).toHaveValue('架空の会（他のタブで改名）');
+  await expect(page.getByRole('button', { name: '保存' })).toBeDisabled();
+});
+
+test('追加の途中で日付だけ変えても、別の活動を選ぶ前に確かめる', async ({ page, request }) => {
+  await addActivityByApi(request, '架空の会', dayFromToday(2));
+  await page.goto('/');
+  await expect(detail(page).getByRole('heading', { level: 2 })).toContainText('架空の会');
+  await list(page).getByRole('button', { name: '＋ 追加' }).click();
+  await page.getByLabel('日付（必須）').fill(dayFromToday(20));
+
+  let asked = '';
+  page.once('dialog', (d) => {
+    asked = d.message();
+    void d.dismiss();
+  });
+  await list(page).getByRole('button', { name: /架空の会/ }).click();
+  await expect.poll(() => asked).toContain('保存していない変更があります');
+  await expect(detail(page).getByRole('heading', { level: 2 })).toHaveText('活動を追加');
+  await expect(page.getByLabel('日付（必須）')).toHaveValue(dayFromToday(20));
+});
+
+test('開いた直後に「追加」を押して書き始めたら、次の活動の自動の選択で消さない', async ({ page, request }) => {
+  await addActivityByApi(request, '架空の次の会', dayFromToday(2));
+  // 次の活動の返事を遅らせる（遅い通信のまね）
+  await page.route('**/api/activities/next', async (route) => {
+    await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  });
+  const answered = page.waitForResponse('**/api/activities/next');
+  await page.goto('/');
+  await list(page).getByRole('button', { name: '＋ 追加' }).click();
+  await page.getByLabel(/^題名/).fill('書きかけの題名');
+  await answered;
+  await page.waitForTimeout(500); // 詳細の読み込みが終わるのを待つ
+
+  await expect(detail(page).getByRole('heading', { level: 2 })).toHaveText('活動を追加');
+  await expect(page.getByLabel(/^題名/)).toHaveValue('書きかけの題名');
+});
