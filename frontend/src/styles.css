@@ -59,3 +59,17 @@ textarea { width: 95%; height: 70px; }
 .actions { margin-top: 10px; display: flex; gap: 8px; align-items: center; }
 .empty { color: var(--gray); padding: 40px; text-align: center; }
 .soon { color: var(--gray); padding: 60px; text-align: center; background: #fff; border: 1px solid var(--line); }
+
+/* 活動の一覧（#30）。中止は線で消し、過去はグレー（色だけでなく「中止」「過ぎた」の文字も出す） */
+.item { width: 100%; border: 0; border-bottom: 1px solid var(--line); background: #fff; text-align: left; padding: 7px 10px; border-left: 4px solid transparent; }
+.item:hover { background: #f5f9ff; }
+.item[aria-current='true'] { background: var(--blue-bg); border-left-color: var(--blue); }
+.item small { color: var(--gray); display: block; font-size: 12px; }
+.item.cancel .item-title { color: var(--gray); text-decoration: line-through; }
+.item.past .item-title { color: var(--gray); }
+.btn.on { background: var(--red); border-color: var(--red); color: #fff; }
+.inline-fields { display: flex; gap: 14px; flex-wrap: wrap; }
+select { font: inherit; padding: 3px 6px; border: 1px solid #bbb; border-radius: 3px; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border-bottom: 1px solid var(--line); padding: 5px 8px; text-align: left; font-size: 14px; }
+th { background: #f6f6f6; font-weight: normal; color: #555; }

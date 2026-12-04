@@ -1,12 +1,12 @@
 // メンバーの画面を、本物の画面 → API → テスト専用の DB の道で確かめる（要件定義書 2.2・5 章、#19）。
 // 名前はすべて架空。
-import { clearMembers, expect, test } from './fixtures';
+import { expect, resetDb, test } from './fixtures';
 import type { Page } from '@playwright/test';
 
 const NETWORK = 'サーバーにつながりませんでした';
 
 test.beforeEach(async ({ request, page }) => {
-  await clearMembers(request);
+  await resetDb(request);
   await page.goto('/');
   await page.getByRole('tab', { name: 'メンバー' }).click();
 });

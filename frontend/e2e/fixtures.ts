@@ -16,13 +16,34 @@ export const test = base.extend({
 
 export { expect };
 
-/** テスト専用の DB のメンバーを全員消す（どのテストも 0 人から始める） */
-export async function clearMembers(request: APIRequestContext) {
-  const res = await request.get('/api/members');
-  expect(res.ok()).toBeTruthy();
-  const members = (await res.json()) as { id: number; version: number }[];
-  for (const m of members) {
-    const del = await request.delete(`/api/members/${m.id}?version=${m.version}`);
-    expect(del.status()).toBe(204);
-  }
+/**
+ * テスト専用の DB を空にする（どのテストも空から始める）。
+ * この API は、API を e2e の設定で起動した時だけある（E2eResetController.java）。普段の API には無い。
+ */
+export async function resetDb(request: APIRequestContext) {
+  const res = await request.post('/api/e2e/reset');
+  expect(res.status()).toBe(204);
+}
+
+/** 日本の「今日」から n 日後を 2026-12-09 の形で（マイナスなら前） */
+export function dayFromToday(n: number): string {
+  const tokyo = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date());
+  const [y, m, d] = tokyo.split('-').map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+
+/** API でメンバーを作り、id を返す */
+export async function addMemberByApi(request: APIRequestContext, name: string, joinedOn = dayFromToday(-30)) {
+  const res = await request.post('/api/members', { data: { name, joinedOn } });
+  expect(res.status()).toBe(201);
+  return ((await res.json()) as { id: number }).id;
+}
+
+/** API で活動を作り、id を返す */
+export async function addActivityByApi(request: APIRequestContext, title: string, heldOn: string) {
+  const res = await request.post('/api/activities', {
+    data: { heldOn, startTime: '19:00', endTime: '21:00', category: 'READING', title, content: '' },
+  });
+  expect(res.status()).toBe(201);
+  return ((await res.json()) as { activity: { id: number } }).activity.id;
 }
