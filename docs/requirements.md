@@ -395,7 +395,7 @@ erDiagram
 
 ### 6.2 ディレクトリ構成（段階 1 の最初のコードの PR で作る）
 ```text
-app-practice-005-new-app/
+app-practice-005-circle-manager-all-ai-test/   … 手元のフォルダー名は、まだ app-practice-005-new-app（後で変える。#16）
 ├── .github/
 │   ├── workflows/ci.yml        … CI（lint・テスト・build）
 │   └── dependabot.yml          … 部品の更新のお知らせ

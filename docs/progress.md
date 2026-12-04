@@ -8,7 +8,7 @@
 ## まだ設定していないこと
 - CI と、`check` をルールセットの必須チェックにすること（コードを書き始めるとき）
 - `.github/dependabot.yml`・`SECURITY.md`・`.env.example`（コードを書き始めるとき）
-- アプリ名が決まったら、リポジトリ名・CLAUDE.md・README を変える
+- 手元のフォルダー名を `app-practice-005-circle-manager-all-ai-test` に変える（ユーザーが後で行う。Claude Code と Cursor を閉じてから変え、開き直す。DB のボリューム名は `docker-compose.yml` の `name:` で固定するので変わらない。#15・#16）
 
 ## 進捗
 - 2026-12-03: テンプレートから公開で作成。枝の自動削除・秘密の検出と push protection・Dependabot のアラートと自動修正・非公開の脆弱性報告・外部の人の PR の承認・ルールセット（main は PR 必須、削除と強制プッシュは禁止）を設定。フックのテストは失敗 0 件（#1）
