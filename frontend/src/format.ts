@@ -16,3 +16,37 @@ export function todayInTokyo(now: Date = new Date()): string {
 export function formatDate(value: string | null): string {
   return value ? value.replaceAll('-', '/') : '—';
 }
+
+// 2026-02-30 のような、無い日付を見分ける
+export function isRealDate(value: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!m) return false;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const date = new Date(Date.UTC(y, mo - 1, d));
+  return date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d;
+}
+
+const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
+
+// 「2026-12-09」を「12/09(水)」の形で見せる
+export function formatDay(value: string): string {
+  const [y, m, d] = value.split('-').map(Number) as [number, number, number];
+  const weekday = WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  return `${String(m).padStart(2, '0')}/${String(d).padStart(2, '0')}(${weekday})`;
+}
+
+// 「2026-12-09」から「2026-12」（月）を取り出す
+export const monthOf = (date: string): string => date.slice(0, 7);
+
+// 「2026-12」の n か月後（マイナスなら前）
+export function shiftMonth(month: string, n: number): string {
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  const total = y * 12 + (m - 1) + n;
+  return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, '0')}`;
+}
+
+// 「2026-12」を「2026 年 12 月」の形で見せる
+export function formatMonth(month: string): string {
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  return `${y} 年 ${m} 月`;
+}

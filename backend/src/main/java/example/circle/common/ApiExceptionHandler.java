@@ -26,7 +26,7 @@ public class ApiExceptionHandler {
 
 	@ExceptionHandler(ApiException.class)
 	ResponseEntity<ApiError> handleApi(ApiException e) {
-		return ResponseEntity.status(e.status()).body(new ApiError(e.code(), e.getMessage(), null));
+		return ResponseEntity.status(e.status()).body(new ApiError(e.code(), e.getMessage(), e.fieldErrors()));
 	}
 
 	@ExceptionHandler(MethodArgumentNotValidException.class)

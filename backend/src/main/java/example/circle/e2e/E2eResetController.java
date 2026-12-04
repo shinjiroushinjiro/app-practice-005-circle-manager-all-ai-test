@@ -1,0 +1,35 @@
+package example.circle.e2e;
+
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * 画面の自動テストだけで使う「テスト用の DB を空にする」API（#30）。
+ * e2e の設定（テスト専用の DB circle_app_e2e につなぐ）で起動した時だけ作られる。普段の設定では存在しない。
+ * 過ぎた活動や過去の出欠は、決まりで画面からは消せないため、テストの片付けに使う。
+ */
+@RestController
+@Profile("e2e")
+public class E2eResetController {
+
+	private final JdbcClient jdbc;
+
+	public E2eResetController(JdbcClient jdbc) {
+		this.jdbc = jdbc;
+	}
+
+	@PostMapping("/api/e2e/reset")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	@Transactional
+	public void reset() {
+		jdbc.sql("DELETE FROM attendances").update();
+		jdbc.sql("DELETE FROM activities").update();
+		jdbc.sql("DELETE FROM members").update();
+	}
+
+}

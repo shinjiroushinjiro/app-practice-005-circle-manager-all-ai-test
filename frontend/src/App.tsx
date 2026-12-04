@@ -1,14 +1,15 @@
-// 上のタブ 5 つ（screen-design.md の案 2）。今動くのはメンバーだけで、ほかは機能の PR で足す。
+// 上のタブ 5 つ（screen-design.md の案 2）。今動くのは活動とメンバーで、ほかは機能の PR で足す。
 // タブを切り替えても、書きかけの内容が消えないように、どのタブも隠すだけにする。
 import { useState } from 'react';
+import { ActivitiesPage } from './pages/activities/ActivitiesPage';
 import { MembersPage } from './pages/members/MembersPage';
 
 const TABS = ['活動', 'メンバー', '会費', '会場', '収支'] as const;
 type Tab = (typeof TABS)[number];
 
 export function App() {
-  // 最初に開くのは活動のタブ（H-1）。活動ができるまでは、メンバーを開く
-  const [tab, setTab] = useState<Tab>('メンバー');
+  // 最初に開くのは活動のタブ（H-1）
+  const [tab, setTab] = useState<Tab>('活動');
 
   return (
     <>
@@ -33,7 +34,13 @@ export function App() {
       <main>
         {TABS.map((t) => (
           <div key={t} role="tabpanel" id={`panel-${t}`} aria-labelledby={`tab-${t}`} hidden={t !== tab}>
-            {t === 'メンバー' ? <MembersPage /> : <p className="soon">「{t}」は準備中です（段階 1〜3 の順に作ります）。</p>}
+            {t === '活動' ? (
+              <ActivitiesPage active={tab === '活動'} />
+            ) : t === 'メンバー' ? (
+              <MembersPage />
+            ) : (
+              <p className="soon">「{t}」は準備中です（段階 1〜3 の順に作ります）。</p>
+            )}
           </div>
         ))}
       </main>

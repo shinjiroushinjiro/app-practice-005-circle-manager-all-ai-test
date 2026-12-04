@@ -340,7 +340,7 @@ function MemberForm({ form, errors, disabled, onChange }: FormProps) {
       />
       {errors.name && <div id="member-name-err" className="err">{errors.name}</div>}
 
-      <label htmlFor="member-joined">入会日（必須。この日より後の活動から対象になります）</label>
+      <label htmlFor="member-joined">入会日（必須。この日以降の活動が対象になります）</label>
       <input
         id="member-joined"
         type="date"

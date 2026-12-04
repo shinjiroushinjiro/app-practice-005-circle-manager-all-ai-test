@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatYen, todayInTokyo } from './format';
+import { formatDate, formatDay, formatMonth, formatYen, isRealDate, monthOf, shiftMonth, todayInTokyo } from './format';
 
 describe('todayInTokyo', () => {
   it('日本の日付で決める（UTC では前の日でも、日本ではもう次の日）', () => {
@@ -27,5 +27,28 @@ describe('formatYen', () => {
 
   it('小数は間違いとして断る', () => {
     expect(() => formatYen(1.5)).toThrow();
+  });
+});
+
+describe('日付の部品', () => {
+  it('formatDay は曜日を付ける', () => {
+    expect(formatDay('2026-12-09')).toBe('12/09(水)');
+    expect(formatDay('2026-12-13')).toBe('12/13(日)');
+  });
+
+  it('shiftMonth は年をまたげる', () => {
+    expect(shiftMonth('2026-12', 1)).toBe('2027-01');
+    expect(shiftMonth('2027-01', -1)).toBe('2026-12');
+    expect(shiftMonth('2026-05', -13)).toBe('2025-04');
+  });
+
+  it('monthOf と formatMonth', () => {
+    expect(monthOf('2026-12-09')).toBe('2026-12');
+    expect(formatMonth('2026-01')).toBe('2026 年 1 月');
+  });
+
+  it('isRealDate はうるう年を見分ける', () => {
+    expect(isRealDate('2028-02-29')).toBe(true);
+    expect(isRealDate('2026-02-29')).toBe(false);
   });
 });
