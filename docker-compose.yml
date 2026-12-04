@@ -8,7 +8,7 @@ services:
   db:
     # 18.7 にする理由: Flyway 12.11.0 が確かめた PostgreSQL は 18 まで（19.0 では警告が出た。#15）
     # @sha256:… は中身ごとに決まる番号。同じ名前のまま中身がすり替わっても、使わずに止まる。
-    image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    image: postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
     environment:
       POSTGRES_DB: ${DB_NAME:?.env に DB_NAME を書いてください}
       POSTGRES_USER: ${DB_USER:?.env に DB_USER を書いてください}
