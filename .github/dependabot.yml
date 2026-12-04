@@ -16,6 +16,14 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # PostgreSQL は 18 に決めた（Flyway 12.11.0 が 19 を確かめていないため。#15）。
+    # 大きな版（19 以上）は知らせない。18 の中の更新（18.8 など）は知らせる。
+    # 外す時期: Spring Boot が、19 を確かめた Flyway に上げたとき（#26）。
+    # 注意: テストの版（backend の TestcontainersConfiguration.java）は Dependabot の対象外。
+    # この PR が来たら、テストの版と digest も手でそろえる。
+    ignore:
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
