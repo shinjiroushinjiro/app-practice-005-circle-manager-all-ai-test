@@ -19,8 +19,8 @@
 1. **Issue を登録する**: 作業を始める前に `gh issue create`。本文には「目的」と「やること」（チェックリスト）を書く。
 2. **ブランチを作る**: main から、Issue 番号の入ったブランチを作る（機能 `feature/`・不具合 `fix/`・ドキュメントや設定 `docs/` + `<番号>-<内容>`）。
 3. **コミットする**: 作業ブランチの上で。メッセージは日本語。ブランチを作るコマンドと commit のコマンドは分ける。
-4. **PR を作る**: プッシュして `gh pr create`。本文に `Closes #<番号>`。
-5. **マージはユーザーが行う**: Claude は PR の URL を伝えて待つ。
+4. **PR を作る**: 機能の PR は、作る**前に**コードレビュー（`/code-review medium`、作業の枝の変更）と直しを済ませる（直す前にマージされるのを防ぐ。#24）。プッシュして `gh pr create`。本文に `Closes #<番号>`。
+5. **マージはユーザーが行う**: Claude は CI が緑になったのを確かめてから、PR の URL を伝えて待つ。
 6. **マージ後の片付け**: `gh pr view <番号> --json state` で MERGED を確かめてから、`git switch main` → `git pull` → `git fetch --prune` → `git branch -d <ブランチ名>`。GitHub 側の枝は、マージ時に自動で消す設定にする（[手順](docs/new-app-checklist.md)）。マージ後の直しは、新しい Issue と枝で行う。別の PR の枝の上に重ねるときは、先の PR のマージを待ってから、次の PR を作る。
 
 ## 禁止事項
@@ -78,7 +78,7 @@
 | いつ | すること |
 |---|---|
 | 毎回の PR の前 | 秘密情報・個人情報の確認。コードや設定を変えたら `npm run lint`・`npm test`・`npm run build` も |
-| 機能が 1 つできるたび | 画面を実際に操作、「うまくいかない場面」の確認、コードレビュー（`/code-review medium <PR番号>`）、結果を `docs/quality-review.md` に短く記録 |
+| 機能が 1 つできるたび | 画面を実際に操作、「うまくいかない場面」の確認、PR を作る前にコードレビュー（`/code-review medium`、作業の枝の変更）、結果を `docs/quality-review.md` に短く記録 |
 | 機能 1〜3 の後と、完成時 | 品質チェック（`/quality-check`）とセキュリティレビュー（`/security-review`） |
 
 - CI の `check` が緑にならないと、main にマージできない（ルールセットの必須チェック）。
