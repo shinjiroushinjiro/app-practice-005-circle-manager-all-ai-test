@@ -1,0 +1,52 @@
+// API（Spring Boot）の組み立て方。ひな形は start.spring.io で作った（2026-12-04、#15）。
+// 部品の版は Spring Boot 4.2.0 に任せる（要件定義書 6.1「版の決め方の例外」）。
+plugins {
+	id 'java'
+	id 'org.springframework.boot' version '4.2.0'
+	id 'io.spring.dependency-management' version '1.1.7'
+	id 'com.github.spotbugs' version '6.5.15'
+}
+
+group = 'example'
+version = '0.0.1'
+
+java {
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(25)
+	}
+}
+
+repositories {
+	mavenCentral()
+}
+
+dependencies {
+	implementation 'org.springframework.boot:spring-boot-starter-flyway'
+	implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+	implementation 'org.springframework.boot:spring-boot-starter-validation'
+	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+	implementation 'org.flywaydb:flyway-database-postgresql'
+	runtimeOnly 'org.postgresql:postgresql'
+	testImplementation 'org.springframework.boot:spring-boot-starter-flyway-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-jdbc-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-validation-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+	testImplementation 'org.springframework.boot:spring-boot-testcontainers'
+	testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
+	testImplementation 'org.testcontainers:testcontainers-postgresql'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// Java の警告をすべて見せ、警告があれば失敗にする
+tasks.withType(JavaCompile).configureEach {
+	options.compilerArgs.addAll(['-Xlint:all', '-Werror'])
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+}
+
+// バグになりやすい書き方を探す。見つかったら失敗にする
+spotbugs {
+	ignoreFailures = false
+}
