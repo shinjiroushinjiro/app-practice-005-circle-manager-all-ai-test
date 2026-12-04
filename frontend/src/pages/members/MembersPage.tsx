@@ -1,6 +1,6 @@
 // メンバーの画面（要件定義書 2.2・5 章、screen-design.md の案 2）。#19
 // 左に一覧、右に詳細と編集。別のページに移らず、同じ画面の右側で直す。
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiFailure, NETWORK_MESSAGE } from '../../api/client';
 import {
   STATUS_LABEL,
@@ -46,19 +46,29 @@ export function MembersPage() {
       ? !sameForm(form, { ...emptyForm(), joinedOn: form.joinedOn }) // 入会日の初期値だけなら、まだ何も書いていない
       : selection.mode === 'edit' && !sameForm(form, formOf(selection.member));
 
+  // 一覧の読み込みは、いつ始めても「今の」チェックの値を使い、最後に始めた分の結果だけを入れる
+  // （保存の後の読み直しと、チェックの切り替えが重なっても、一覧とチェックが食い違わないように。レビューの指摘）
+  const includeLeftRef = useRef(includeLeft);
+  const listSeq = useRef(0);
+
   const reloadList = useCallback(async () => {
+    const seq = ++listSeq.current;
     try {
-      setMembers(await listMembers(includeLeft));
+      const data = await listMembers(includeLeftRef.current);
+      if (seq !== listSeq.current) return; // 後から始めた読み込みがある
+      setMembers(data);
       setListError(null);
     } catch (e) {
+      if (seq !== listSeq.current) return;
       setListError(e instanceof ApiFailure ? e.message : NETWORK_MESSAGE);
     }
-  }, [includeLeft]);
+  }, []);
 
   useEffect(() => {
     // 開いた時と「退会も見せる」を変えた時に読み直す
+    includeLeftRef.current = includeLeft;
     void reloadList();
-  }, [reloadList]);
+  }, [includeLeft, reloadList]);
 
   // 保存していない変更があるまま、タブやウィンドウを閉じようとしたら止める
   useEffect(() => {
@@ -87,7 +97,9 @@ export function MembersPage() {
       setBar({ message: NETWORK_MESSAGE });
       return;
     }
-    if (e.kind === 'validation' && Object.keys(e.fieldErrors).length > 0) {
+    // 欄の近くに出せる理由（名前・入会日・メモ）があるときだけ、欄に出す。ほかは帯に出す（何も出ないのを防ぐ）
+    const formFields: string[] = ['name', 'joinedOn', 'memo'];
+    if (e.kind === 'validation' && Object.keys(e.fieldErrors).some((k) => formFields.includes(k))) {
       setFieldErrors(e.fieldErrors);
       return;
     }
@@ -215,10 +227,10 @@ export function MembersPage() {
         {selection.mode === 'none' ? (
           <div className="empty">
             {done && <p>{done}</p>}
-            {members?.length === 0 && !includeLeft ? (
+            {members?.length === 0 ? (
               <>
                 <p>メンバーはまだいません。</p>
-                <button type="button" className="btn main" onClick={() => open({ mode: 'new' })}>
+                <button type="button" className="btn main" disabled={busy} onClick={() => open({ mode: 'new' })}>
                   ＋ メンバーを追加
                 </button>
               </>

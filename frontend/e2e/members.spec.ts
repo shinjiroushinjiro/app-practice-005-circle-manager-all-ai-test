@@ -112,6 +112,26 @@ test('在籍 ⇔ 休止は行き来でき、退会は確認のうえで戻せな
   await expect(list(page).getByRole('button', { name: /架空 四郎\s*退会/ })).toBeVisible();
 });
 
+test('保存の途中で「退会した人も見せる」を変えても、一覧とチェックが食い違わない', async ({ page, request }) => {
+  // レビューの指摘: 保存の後の読み直しが、古いチェックの値で一覧を上書きしていた
+  const left = await (await request.post('/api/members', { data: { name: '架空 退会済み', joinedOn: '2026-04-01' } })).json();
+  await request.put(`/api/members/${left.id}/status`, { data: { status: 'LEFT', version: 0 } });
+  await addMember(page, '架空 在籍中');
+
+  // 保存の応答を遅らせ、その間にチェックを入れる
+  await page.route('**/api/members/*', async (route) => {
+    if (route.request().method() === 'PUT') await new Promise((r) => setTimeout(r, 800));
+    await route.continue();
+  });
+  await page.getByLabel(/^メモ/).fill('保存の途中');
+  await page.getByRole('button', { name: '保存' }).click();
+  await list(page).getByLabel('退会した人も見せる').check();
+  await expect(detail(page).getByRole('status')).toHaveText('保存しました');
+
+  await expect(list(page).getByLabel('退会した人も見せる')).toBeChecked();
+  await expect(list(page).getByRole('button', { name: /架空 退会済み\s*退会/ })).toBeVisible();
+});
+
 test('通信が切れたら、保存できたように見せず、入力を残す', async ({ page }) => {
   await addMember(page, '架空 五郎');
   // API が止まった時と同じ応答（中継の 502・中身なし）にする
