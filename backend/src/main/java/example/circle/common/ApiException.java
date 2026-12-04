@@ -1,5 +1,7 @@
 package example.circle.common;
 
+import java.util.Map;
+
 import org.springframework.http.HttpStatus;
 
 /**
@@ -13,10 +15,18 @@ public class ApiException extends RuntimeException {
 
 	private final String code;
 
+	/** 欄ごとの理由（入力の間違いのときだけ） */
+	private final transient Map<String, String> fieldErrors; // 例外は保存しないので、直列化の対象外にする
+
 	public ApiException(HttpStatus status, String code, String message) {
+		this(status, code, message, Map.of());
+	}
+
+	private ApiException(HttpStatus status, String code, String message, Map<String, String> fieldErrors) {
 		super(message);
 		this.status = status;
 		this.code = code;
+		this.fieldErrors = Map.copyOf(fieldErrors);
 	}
 
 	public HttpStatus status() {
@@ -25,6 +35,15 @@ public class ApiException extends RuntimeException {
 
 	public String code() {
 		return code;
+	}
+
+	public Map<String, String> fieldErrors() {
+		return fieldErrors;
+	}
+
+	/** 1 つの欄の入力の間違い（2 つの欄を見比べる決まり。例: 終了は開始より後） */
+	public static ApiException invalidField(String field, String message) {
+		return new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION", "入力を確かめてください", Map.of(field, message));
 	}
 
 	/** 見つからない（他の画面で消された可能性がある。5.1） */
