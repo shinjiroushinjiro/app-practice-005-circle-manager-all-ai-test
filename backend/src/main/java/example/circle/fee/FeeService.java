@@ -120,6 +120,26 @@ public class FeeService {
 		}
 	}
 
+	/** メンバーごとの支払いの履歴（F-5）。居なければ「見つからない」 */
+	@Transactional(readOnly = true)
+	public List<FeeRepository.MemberPayment> history(long memberId) {
+		if (!repository.memberExists(memberId)) {
+			throw ApiException.notFound("メンバー");
+		}
+		return repository.paymentsOfMember(memberId);
+	}
+
+	/**
+	 * 間違えた支払いの記録を、本当に消す（F-6・4.3）。確認は画面で出す。
+	 * 支払いは直さないので版の番号は持たない。2 つの画面で消したら、後の方は「見つからない」になる。
+	 */
+	@Transactional
+	public void deletePayment(long id) {
+		if (repository.deletePayment(id) == 0) {
+			throw ApiException.notFound("支払いの記録");
+		}
+	}
+
 	/** マス: 対象でない・中止・欠席・出席（日が過ぎた）・参加予定（今日か先。D-6） */
 	private static FeeMonth.Cell cell(FeeMonth.Day day, Boolean absent, LocalDate today) {
 		if (absent == null) {
