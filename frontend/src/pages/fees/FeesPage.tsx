@@ -23,7 +23,13 @@ const CELL_TEXT: Record<FeeCell, { mark: string; label: string }> = {
   CANCELLED: { mark: '中止', label: '中止' },
 };
 
-export function FeesPage({ active }: { active: boolean }) {
+type Props = {
+  active: boolean;
+  /** 「気をつけること」の帯から、この月を開く合図（n は同じ月をもう一度押した時のため） */
+  jump?: { month: string; n: number } | null;
+};
+
+export function FeesPage({ active, jump = null }: Props) {
   const [month, setMonth] = useState(() => monthOf(todayInTokyo()));
   const [data, setData] = useState<FeeMonth | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -62,6 +68,12 @@ export function FeesPage({ active }: { active: boolean }) {
     if (active && !wasActive.current) void reload();
     wasActive.current = active;
   }, [active, reload]);
+
+  // 「気をつけること」の帯から来た時: その月を開く（同じ月なら、上の読み直しで足りる）
+  useEffect(() => {
+    if (jump && jump.month !== monthRef.current) moveMonth(jump.month);
+    // jump が変わった時だけ動かす
+  }, [jump]);
 
   // 月を変えたら、途中の受け取りは閉じる（別の月のつもりで記録しないように）
   function moveMonth(next: string) {

@@ -54,6 +54,16 @@ export function toFailure(status: number, body: unknown): ApiFailure {
   return new ApiFailure(KIND_BY_CODE[code] ?? 'server', message, fieldErrors);
 }
 
+// 書き込み（GET 以外）が成功したら知らせる。「気をつけること」の帯（H-2）が、どの画面で保存しても読み直すため（#41）
+const dataEvents = new EventTarget();
+const DATA_CHANGED = 'data-changed';
+
+/** 書き込みが成功するたびに呼ばれる。戻り値を呼ぶと、知らせを止める */
+export function onDataChanged(listener: () => void): () => void {
+  dataEvents.addEventListener(DATA_CHANGED, listener);
+  return () => dataEvents.removeEventListener(DATA_CHANGED, listener);
+}
+
 /** API を呼ぶ。成功なら中身（204 なら undefined）、失敗なら ApiFailure を投げる */
 export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
@@ -66,8 +76,15 @@ export async function request<T>(method: string, path: string, body?: unknown): 
   } catch {
     throw new ApiFailure('network', NETWORK_MESSAGE);
   }
-  if (res.status === 204) return undefined as T;
+  const changed = () => {
+    if (method !== 'GET') dataEvents.dispatchEvent(new Event(DATA_CHANGED));
+  };
+  if (res.status === 204) {
+    changed();
+    return undefined as T;
+  }
   const data: unknown = await res.json().catch(() => null);
   if (!res.ok) throw toFailure(res.status, data);
+  changed();
   return data as T;
 }
