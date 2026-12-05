@@ -60,7 +60,7 @@ public class MemberService {
 		if (year < MIN_YEAR || year > MAX_YEAR) {
 			throw ApiException.invalidField("year", "年は " + MIN_YEAR + "〜" + MAX_YEAR + " で指定してください");
 		}
-		get(id); // 居なければ「見つからない」
+		Member member = get(id); // 居なければ「見つからない」
 		Map<Integer, Participation.Month> found = new HashMap<>();
 		repository.participationByMonth(id, year).forEach(m -> found.put(m.month(), m));
 		List<Participation.Month> months = new ArrayList<>();
@@ -72,7 +72,8 @@ public class MemberService {
 			attended += m.attended();
 			target += m.target();
 		}
-		return new Participation(id, year, months, attended, target);
+		// 最後の出席と、数えた日（今日）も同じ返事に入れ、表と食い違わないようにする（レビューの指摘）
+		return new Participation(id, year, months, attended, target, member.lastAttendedOn(), today());
 	}
 
 	@Transactional

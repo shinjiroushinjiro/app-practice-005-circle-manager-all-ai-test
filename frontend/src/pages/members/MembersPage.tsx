@@ -32,9 +32,12 @@ function sameForm(a: MemberInput, b: MemberInput): boolean {
   return a.name === b.name && a.joinedOn === b.joinedOn && a.memo === b.memo;
 }
 
-export function MembersPage() {
+export function MembersPage({ active }: { active: boolean }) {
   const [includeLeft, setIncludeLeft] = useState(false);
   const [members, setMembers] = useState<Member[] | null>(null);
+  // 一覧を読んだ日。「長く休んでいる」印は、この日で決める（開いたまま 0 時を過ぎても、最後の出席とずれない）
+  const [listDay, setListDay] = useState(todayInTokyo);
+  const [refreshKey, setRefreshKey] = useState(0);
   const [listError, setListError] = useState<string | null>(null);
   const [selection, setSelection] = useState<Selection>({ mode: 'none' });
   const [form, setForm] = useState<MemberInput>(emptyForm);
@@ -59,6 +62,7 @@ export function MembersPage() {
       const data = await listMembers(includeLeftRef.current);
       if (seq !== listSeq.current) return; // 後から始めた読み込みがある
       setMembers(data);
+      setListDay(todayInTokyo());
       setListError(null);
     } catch (e) {
       if (seq !== listSeq.current) return;
@@ -71,6 +75,16 @@ export function MembersPage() {
     includeLeftRef.current = includeLeft;
     void reloadList();
   }, [includeLeft, reloadList]);
+
+  // 活動のタブから戻った時: 一覧と参加状況を読み直す（欠席・中止で、最後の出席が変わっていることがある。レビューの指摘）
+  const wasActive = useRef(active);
+  useEffect(() => {
+    if (active && !wasActive.current) {
+      void reloadList();
+      setRefreshKey((k) => k + 1);
+    }
+    wasActive.current = active;
+  }, [active, reloadList]);
 
   // 保存していない変更があるまま、タブやウィンドウを閉じようとしたら止める
   useEffect(() => {
@@ -213,6 +227,7 @@ export function MembersPage() {
         </div>
         <MemberList
           members={members}
+          today={listDay}
           listError={listError}
           selectedId={selection.mode === 'edit' ? selection.member.id : null}
           onSelect={(m) => okToLeave() && open({ mode: 'edit', member: m })}
@@ -263,7 +278,7 @@ export function MembersPage() {
               {done && !busy && <span className="ok" role="status">{done}</span>}
               {dirty && !busy && <span className="yellow">保存していない変更があります</span>}
             </div>
-            {selection.mode === 'edit' && <ParticipationBox key={selection.member.id} member={selection.member} />}
+            {selection.mode === 'edit' && <ParticipationBox key={selection.member.id} member={selection.member} refreshKey={refreshKey} />}
             {selection.mode === 'edit' && (
               <StatusBox member={selection.member} busy={busy} onChange={changeStatus} onDelete={remove} />
             )}
@@ -276,13 +291,14 @@ export function MembersPage() {
 
 type ListProps = {
   members: Member[] | null;
+  today: string;
   listError: string | null;
   selectedId: number | null;
   onSelect: (m: Member) => void;
   onRetry: () => void;
 };
 
-function MemberList({ members, listError, selectedId, onSelect, onRetry }: ListProps) {
+function MemberList({ members, today, listError, selectedId, onSelect, onRetry }: ListProps) {
   if (listError) {
     return (
       <div style={{ padding: 10 }}>
@@ -297,7 +313,6 @@ function MemberList({ members, listError, selectedId, onSelect, onRetry }: ListP
   }
   if (members === null) return <p className="gray" style={{ padding: 10 }}>読み込み中…</p>;
   if (members.length === 0) return <p className="gray" style={{ padding: 10 }}>まだいません</p>;
-  const today = todayInTokyo();
   return (
     <>
       <div className="row-head" aria-hidden="true">

@@ -72,3 +72,26 @@ test('参加状況は年ごとに、出席回数／対象回数で見せる（�
   await expect(cells.last()).toHaveText('2/3');
   await page.screenshot({ path: 'test-results/participation-year.png', fullPage: true });
 });
+
+test('活動のタブで欠席にしてから戻ると、最後の出席・黄の印・参加状況が新しくなる', async ({ page, request }) => {
+  const m = await addMemberByApi(request, '架空 戻里', dayFromToday(-90));
+  await addActivityByApi(request, '架空の読書会（前）', dayFromToday(-40));
+  const recent = await addActivityByApi(request, '架空の読書会（後）', dayFromToday(-3));
+
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'メンバー' }).click();
+  const row = list(page).getByRole('button', { name: /架空 戻里/ });
+  await row.click();
+  await expect(row).toContainText(slash(dayFromToday(-3)));
+  await expect(box(page)).toContainText(`最後の出席: ${slash(dayFromToday(-3))}`);
+
+  // 活動のタブを開いている間に、欠席が付いた（ここでは API で付ける）
+  await page.getByRole('tab', { name: '活動' }).click();
+  await markAbsent(request, recent, m);
+  await page.getByRole('tab', { name: 'メンバー' }).click();
+
+  await expect(row).toContainText(slash(dayFromToday(-40)));
+  await expect(row.locator('.warn-cell')).toHaveCount(1);
+  await expect(box(page)).toContainText(`最後の出席: ${slash(dayFromToday(-40))}`);
+  await expect(box(page)).toContainText('30 日以上、出席していません');
+});

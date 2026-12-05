@@ -11,9 +11,14 @@ const MAX_YEAR = 2100;
 
 type Load = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ok'; data: Participation };
 
-export function ParticipationBox({ member }: { member: Member }) {
-  const today = todayInTokyo();
-  const [year, setYear] = useState(() => Number(today.slice(0, 4)));
+type Props = {
+  member: Member;
+  /** 増えたら読み直す（活動のタブから戻った時など。出欠が変わっていることがある） */
+  refreshKey: number;
+};
+
+export function ParticipationBox({ member, refreshKey }: Props) {
+  const [year, setYear] = useState(() => Number(todayInTokyo().slice(0, 4)));
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [retry, setRetry] = useState(0);
 
@@ -29,18 +34,22 @@ export function ParticipationBox({ member }: { member: Member }) {
     return () => {
       current = false;
     };
-  }, [member.id, year, retry]);
+  }, [member.id, year, retry, refreshKey]);
 
-  const longAbsent = isLongAbsent(member, today);
+  // 最後の出席と印は、表と同じ返事から出す（表と食い違わないように。レビューの指摘）
+  const data = load.state === 'ok' ? load.data : null;
+  const longAbsent = data !== null && isLongAbsent({ ...member, lastAttendedOn: data.lastAttendedOn }, data.asOf);
 
   return (
     <section className="box" aria-label="参加状況">
       <h3>参加状況</h3>
-      <div className={longAbsent ? 'warn-line' : undefined}>
-        最後の出席: {formatDate(member.lastAttendedOn)}
-        {member.lastAttendedOn === null && '（まだありません）'}
-        {longAbsent && `　${LONG_ABSENCE_DAYS} 日以上、出席していません`}
-      </div>
+      {data && (
+        <div className={longAbsent ? 'warn-line' : undefined}>
+          最後の出席: {formatDate(data.lastAttendedOn)}
+          {data.lastAttendedOn === null && '（まだありません）'}
+          {longAbsent && `　${LONG_ABSENCE_DAYS} 日以上、出席していません`}
+        </div>
+      )}
 
       <div className="year-switch">
         <button type="button" className="btn" disabled={year <= MIN_YEAR} onClick={() => setYear(year - 1)} aria-label="前の年">

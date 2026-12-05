@@ -26,6 +26,8 @@ export type Participation = {
   months: { month: number; attended: number; target: number }[];
   attended: number;
   target: number;
+  lastAttendedOn: string | null; // 表と同じ時に読んだ最後の出席（M-4）
+  asOf: string; // サーバーが数えた日（今日）。「長く休んでいる」印もこの日で決める
 };
 
 export type MemberInput = { name: string; joinedOn: string; memo: string };

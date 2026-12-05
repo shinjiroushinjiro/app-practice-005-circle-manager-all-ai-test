@@ -23,7 +23,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 参加状況（A-8）と最後に出席した日（M-4）の API のテスト（決定事項 D-19・D-20、#32）。
- * 日付は「今日（日本）」からの相対で作る。月をまたがないように、日付は同じ月の中で選ぶ。
+ * 日付は「今日（日本）」からの相対で作る。月ごとの数は、去年の決まった日付で確かめる（今日に左右されない）。
+ * 日本の 0 時をまたいで動くと、テストとサーバーの「今日」がずれて失敗することがある（ActivityApiTests と同じ。もう一度動かす）。
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
@@ -116,6 +117,15 @@ class ParticipationApiTests {
 		activityId(today.plusDays(1));
 		JsonNode p = participation(m, today.getYear());
 		assertThat(p.get("target").asInt()).isZero();
+	}
+
+	@Test
+	void 参加状況の返事に最後の出席と数えた日が入る() {
+		long m = member("架空 八郎", today.minusYears(1));
+		activityId(today.minusDays(4));
+		JsonNode p = participation(m, today.getYear());
+		assertThat(p.get("lastAttendedOn").asString()).isEqualTo(today.minusDays(4).toString());
+		assertThat(p.get("asOf").asString()).isEqualTo(today.toString());
 	}
 
 	@Test
