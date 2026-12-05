@@ -2,7 +2,10 @@ package example.circle.member;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.springframework.dao.DataIntegrityViolationException;
@@ -21,6 +24,10 @@ import example.circle.common.TimeConfig;
 public class MemberService {
 
 	private static final String WHAT = "メンバー";
+
+	private static final int MIN_YEAR = 2000;
+
+	private static final int MAX_YEAR = 2100;
 
 	private final MemberRepository repository;
 
@@ -45,6 +52,28 @@ public class MemberService {
 	@Transactional(readOnly = true)
 	public Member get(long id) {
 		return repository.findById(id).orElseThrow(() -> ApiException.notFound(WHAT));
+	}
+
+	/** 参加状況（A-8）。年は 2000〜2100 年（入力の間違いを早く断る） */
+	@Transactional(readOnly = true)
+	public Participation participation(long id, int year) {
+		if (year < MIN_YEAR || year > MAX_YEAR) {
+			throw ApiException.invalidField("year", "年は " + MIN_YEAR + "〜" + MAX_YEAR + " で指定してください");
+		}
+		Member member = get(id); // 居なければ「見つからない」
+		Map<Integer, Participation.Month> found = new HashMap<>();
+		repository.participationByMonth(id, year).forEach(m -> found.put(m.month(), m));
+		List<Participation.Month> months = new ArrayList<>();
+		int attended = 0;
+		int target = 0;
+		for (int month = 1; month <= 12; month++) {
+			Participation.Month m = found.getOrDefault(month, new Participation.Month(month, 0, 0));
+			months.add(m);
+			attended += m.attended();
+			target += m.target();
+		}
+		// 最後の出席と、数えた日（今日）も同じ返事に入れ、表と食い違わないようにする（レビューの指摘）
+		return new Participation(id, year, months, attended, target, member.lastAttendedOn(), today());
 	}
 
 	@Transactional

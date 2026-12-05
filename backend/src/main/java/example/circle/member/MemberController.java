@@ -41,6 +41,12 @@ public class MemberController {
 		return service.get(id);
 	}
 
+	/** 参加状況（A-8）: GET /api/members/{id}/participation?year=2026 */
+	@GetMapping("/{id}/participation")
+	public Participation participation(@PathVariable long id, @RequestParam int year) {
+		return service.participation(id, year);
+	}
+
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	public Member create(@Valid @RequestBody MemberRequests.Create req) {

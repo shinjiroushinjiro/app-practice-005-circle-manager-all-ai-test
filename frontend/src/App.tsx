@@ -37,7 +37,7 @@ export function App() {
             {t === '活動' ? (
               <ActivitiesPage active={tab === '活動'} />
             ) : t === 'メンバー' ? (
-              <MembersPage />
+              <MembersPage active={tab === 'メンバー'} />
             ) : (
               <p className="soon">「{t}」は準備中です（段階 1〜3 の順に作ります）。</p>
             )}

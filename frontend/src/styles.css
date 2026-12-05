@@ -73,3 +73,11 @@ select { font: inherit; padding: 3px 6px; border: 1px solid #bbb; border-radius:
 table { border-collapse: collapse; width: 100%; }
 th, td { border-bottom: 1px solid var(--line); padding: 5px 8px; text-align: left; font-size: 14px; }
 th { background: #f6f6f6; font-weight: normal; color: #555; }
+
+/* 参加状況と最後の出席（#32）。黄 = 在籍で長く出席していない（D-21）。色だけでなく文でも伝える */
+.warn-cell { background: var(--yellow-bg); color: var(--yellow); padding: 0 4px; border-radius: 3px; }
+.warn-line { background: var(--yellow-bg); color: var(--yellow); padding: 4px 8px; border-radius: 3px; }
+.year-switch { display: flex; gap: 10px; align-items: center; margin: 8px 0 4px; }
+table.participation th, table.participation td { text-align: center; padding: 4px 2px; font-size: 13px; }
+table.participation caption { text-align: left; caption-side: bottom; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
