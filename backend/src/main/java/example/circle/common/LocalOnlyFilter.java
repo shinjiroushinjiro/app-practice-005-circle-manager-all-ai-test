@@ -12,6 +12,7 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -60,6 +61,11 @@ public class LocalOnlyFilter extends OncePerRequestFilter {
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
 			throws ServletException, IOException {
 		addSafetyHeaders(response);
+		if (request.getDispatcherType() == DispatcherType.ERROR) {
+			// 思わぬ失敗で返事が作り直された時（/error へ回る）も、ヘッダーを付け直すだけにする（#36 のレビュー）
+			chain.doFilter(request, response);
+			return;
+		}
 		if (!HOSTS.contains(request.getServerName().toLowerCase(Locale.ROOT))) {
 			reject(response, HttpStatus.FORBIDDEN, "FORBIDDEN", "この宛先からの呼び出しは受け付けていません");
 			return;
@@ -74,7 +80,7 @@ public class LocalOnlyFilter extends OncePerRequestFilter {
 		}
 		// 大きさの分からない送り方（分割転送）は、読み終えるまで大きさが分からないので断る。画面の fetch は使わない
 		if (request.getHeader("Transfer-Encoding") != null) {
-			reject(response, HttpStatus.LENGTH_REQUIRED, "TOO_LARGE", "送る内容の大きさが分かりません");
+			reject(response, HttpStatus.LENGTH_REQUIRED, "LENGTH_REQUIRED", "送る内容の大きさが分かりません");
 			return;
 		}
 		if (request.getContentLengthLong() > MAX_BODY_BYTES) {
@@ -82,6 +88,12 @@ public class LocalOnlyFilter extends OncePerRequestFilter {
 			return;
 		}
 		chain.doFilter(request, response);
+	}
+
+	/** 思わぬ失敗で /error へ回った時も通り、守りのヘッダーを付け直す（返事が作り直されると消えるため） */
+	@Override
+	protected boolean shouldNotFilterErrorDispatch() {
+		return false;
 	}
 
 	/**

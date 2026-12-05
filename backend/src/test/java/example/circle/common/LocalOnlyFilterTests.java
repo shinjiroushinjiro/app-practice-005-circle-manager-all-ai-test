@@ -9,11 +9,15 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockFilterChain;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import example.circle.TestcontainersConfiguration;
+import jakarta.servlet.DispatcherType;
 
 /**
  * 外のサイトからの呼び出しを断る守り（LocalOnlyFilter、#34）のテスト。
@@ -151,7 +155,21 @@ class LocalOnlyFilterTests {
 			.content(BODY)
 			.exchange();
 		assertThat(r).hasStatus(411);
+		assertThat(r).bodyJson().extractingPath("$.code").isEqualTo("LENGTH_REQUIRED");
 		assertThat(members()).isZero();
+	}
+
+	@Test
+	void 思わぬ失敗で_error_へ回った時もヘッダーを付け直す() throws Exception {
+		// レビューの指摘: 返事が作り直されると、最初に付けたヘッダーが消えるため
+		MockHttpServletRequest req = new MockHttpServletRequest("GET", "/error");
+		req.setDispatcherType(DispatcherType.ERROR);
+		MockHttpServletResponse res = new MockHttpServletResponse();
+		MockFilterChain chain = new MockFilterChain();
+		new LocalOnlyFilter().doFilter(req, res, chain);
+		assertThat(chain.getRequest()).isSameAs(req); // 先へ進んだ
+		assertThat(res.getHeader("X-Frame-Options")).isEqualTo("DENY");
+		assertThat(res.getHeader("Cache-Control")).isEqualTo("no-store");
 	}
 
 	@Test
