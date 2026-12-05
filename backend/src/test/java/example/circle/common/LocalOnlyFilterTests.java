@@ -115,7 +115,67 @@ class LocalOnlyFilterTests {
 		assertThat(post("127.0.0.1:8080", null)).hasStatus(201);
 	}
 
+	// ---- 守りのヘッダー（#36） ----
+
+	@Test
+	void 成功にも断りにも守りのヘッダーが付く() {
+		assertSafetyHeaders(mvc.get().uri("/api/members").header("Host", "127.0.0.1:8080").exchange(), 200);
+		assertSafetyHeaders(mvc.get().uri("/api/members/999999").header("Host", "127.0.0.1:8080").exchange(), 404);
+		assertSafetyHeaders(mvc.get().uri("/api/members").header("Host", "evil.example").exchange(), 403);
+		assertSafetyHeaders(post("127.0.0.1:8080", "https://evil.example"), 403);
+	}
+
+	// ---- 中身の大きさ（#36） ----
+
+	@Test
+	void 大きすぎる中身は断り_何も残らない() {
+		String memo = "架".repeat((int) LocalOnlyFilter.MAX_BODY_BYTES); // 3 バイトの文字なので上限を超える
+		MvcTestResult r = mvc.post()
+			.uri("/api/members")
+			.header("Host", "127.0.0.1:8080")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"name\":\"架空 一郎\",\"joinedOn\":\"2026-04-01\",\"memo\":\"" + memo + "\"}")
+			.exchange();
+		assertThat(r).hasStatus(413);
+		assertThat(r).bodyJson().extractingPath("$.code").isEqualTo("TOO_LARGE");
+		assertThat(members()).isZero();
+	}
+
+	@Test
+	void 大きさの分からない送り方は断る() {
+		MvcTestResult r = mvc.post()
+			.uri("/api/members")
+			.header("Host", "127.0.0.1:8080")
+			.header("Transfer-Encoding", "chunked")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(BODY)
+			.exchange();
+		assertThat(r).hasStatus(411);
+		assertThat(members()).isZero();
+	}
+
+	@Test
+	void 上限より小さい中身は通す() {
+		// 2,000 文字のメモ（いちばん大きい入力）は通る
+		MvcTestResult r = mvc.post()
+			.uri("/api/members")
+			.header("Host", "127.0.0.1:8080")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"name\":\"架空 一郎\",\"joinedOn\":\"2026-04-01\",\"memo\":\"" + "架".repeat(2000) + "\"}")
+			.exchange();
+		assertThat(r).hasStatus(201);
+	}
+
 	// ---- 補助 ----
+
+	private static void assertSafetyHeaders(MvcTestResult r, int status) {
+		assertThat(r).hasStatus(status);
+		assertThat(r).headers().hasValue("X-Content-Type-Options", "nosniff");
+		assertThat(r).headers().hasValue("X-Frame-Options", "DENY");
+		assertThat(r).headers().hasValue("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
+		assertThat(r).headers().hasValue("Referrer-Policy", "no-referrer");
+		assertThat(r).headers().hasValue("Cache-Control", "no-store");
+	}
 
 	private MvcTestResult post(String host, String origin) {
 		var req = mvc.post().uri("/api/members").header("Host", host).contentType(MediaType.APPLICATION_JSON).content(BODY);

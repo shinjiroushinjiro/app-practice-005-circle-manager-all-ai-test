@@ -24,6 +24,11 @@
 3. API: `backend` で `.\gradlew.bat bootRun`（127.0.0.1:8080）
 4. 画面: `frontend` で `npm ci` → `npm run dev` → http://127.0.0.1:5173
 
+## 安全のための注意
+- **インターネット上のサーバーに置かない**。ログインが無いので、つながった人は誰でも記録を読み書きできる。パソコン 1 台の中（`127.0.0.1`）だけで使う。
+- **使わないときは、API を止める**（API の画面で Ctrl+C）。止まっているかは、PowerShell で `Get-NetTCPConnection -LocalPort 8080 -State Listen` が何も出さなければ止まっている。
+- API は、外のサイトからの呼び出し・ほかのサイトの枠の中での表示・大きすぎる中身を断る（要件定義書 2.11）。
+
 ## テスト
 - `frontend` で `npm test`（画面の計算）、`backend` で `.\gradlew.bat build`（API・SpotBugs）
 - `frontend` で `npm run e2e`（画面の自動操作）。テスト専用の DB を使うので、普段の API を止めてから動かす

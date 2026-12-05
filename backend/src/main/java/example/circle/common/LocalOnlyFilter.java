@@ -28,6 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
  * <li>Origin が無い書き込みは、ブラウザーが付ける Sec-Fetch-Site も見て、別のサイト（cross-site・same-site）からなら断る
  * （設定や拡張機能で Origin が消えても守るため。レビューの指摘）。どちらも無い呼び出し（テスト・コマンド）は、ブラウザーからではないので通す。</li>
  * </ul>
+ * あわせて、全部の返事（断りも）に守りのヘッダーを付け、大きすぎる中身を断る（#36）。
  * ポートを変えるときは、ORIGINS も直す（CLAUDE.md のポートのルール）。
  * API は 127.0.0.1 だけで待ち受けるので（server.address）、この PC の外からはもともとつながらない。
  */
@@ -46,21 +47,54 @@ public class LocalOnlyFilter extends OncePerRequestFilter {
 	/** Sec-Fetch-Site の値のうち、別のサイトからの呼び出しを表すもの */
 	private static final Set<String> OTHER_SITES = Set.of("cross-site", "same-site");
 
+	/**
+	 * 送られる中身の上限（64 KiB）。いちばん大きい入力（2,000 文字の欄。日本語で約 6 KB）の 10 倍あれば足りる。
+	 * とても大きな中身で API を重くさせないため。
+	 */
+	static final long MAX_BODY_BYTES = 64 * 1024;
+
 	/** 断りの文を JSON にするだけなので、自分で持つ（Spring の部品を受け取らない） */
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	@Override
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
 			throws ServletException, IOException {
+		addSafetyHeaders(response);
 		if (!HOSTS.contains(request.getServerName().toLowerCase(Locale.ROOT))) {
-			reject(response, "この宛先からの呼び出しは受け付けていません");
+			reject(response, HttpStatus.FORBIDDEN, "FORBIDDEN", "この宛先からの呼び出しは受け付けていません");
 			return;
 		}
-		if (!READ_METHODS.contains(request.getMethod()) && fromOtherSite(request)) {
-			reject(response, "このアプリの画面以外からの保存は受け付けていません");
+		if (READ_METHODS.contains(request.getMethod())) {
+			chain.doFilter(request, response);
+			return;
+		}
+		if (fromOtherSite(request)) {
+			reject(response, HttpStatus.FORBIDDEN, "FORBIDDEN", "このアプリの画面以外からの保存は受け付けていません");
+			return;
+		}
+		// 大きさの分からない送り方（分割転送）は、読み終えるまで大きさが分からないので断る。画面の fetch は使わない
+		if (request.getHeader("Transfer-Encoding") != null) {
+			reject(response, HttpStatus.LENGTH_REQUIRED, "TOO_LARGE", "送る内容の大きさが分かりません");
+			return;
+		}
+		if (request.getContentLengthLong() > MAX_BODY_BYTES) {
+			reject(response, HttpStatus.CONTENT_TOO_LARGE, "TOO_LARGE", "送る内容が大きすぎます");
 			return;
 		}
 		chain.doFilter(request, response);
+	}
+
+	/**
+	 * 守りのヘッダー（スキル security.md の「API の守り」）。
+	 * nosniff: 返事を別の種類（スクリプトなど）と見誤らせない。X-Frame-Options・frame-ancestors: 枠（iframe）に入れさせない。
+	 * default-src 'none': API の返事の中から何も読み込ませない。no-referrer: 行き先に元の URL を渡さない。no-store: 記録を残さない。
+	 */
+	private static void addSafetyHeaders(HttpServletResponse response) {
+		response.setHeader("X-Content-Type-Options", "nosniff");
+		response.setHeader("X-Frame-Options", "DENY");
+		response.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
+		response.setHeader("Referrer-Policy", "no-referrer");
+		response.setHeader("Cache-Control", "no-store");
 	}
 
 	/** 書き込みの呼び出し元が、このアプリの画面・API 以外のサイトか */
@@ -73,11 +107,12 @@ public class LocalOnlyFilter extends OncePerRequestFilter {
 		return site != null && OTHER_SITES.contains(site.toLowerCase(Locale.ROOT));
 	}
 
-	private void reject(HttpServletResponse response, String message) throws IOException {
-		response.setStatus(HttpStatus.FORBIDDEN.value());
+	private static void reject(HttpServletResponse response, HttpStatus status, String code, String message)
+			throws IOException {
+		response.setStatus(status.value());
 		response.setContentType(MediaType.APPLICATION_JSON_VALUE);
 		response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-		response.getWriter().write(JSON.writeValueAsString(new ApiError("FORBIDDEN", message, null)));
+		response.getWriter().write(JSON.writeValueAsString(new ApiError(code, message, null)));
 	}
 
 }
