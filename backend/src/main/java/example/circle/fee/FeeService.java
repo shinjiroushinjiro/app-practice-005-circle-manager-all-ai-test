@@ -1,0 +1,165 @@
+package example.circle.fee;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+import example.circle.common.ApiException;
+import example.circle.common.TimeConfig;
+
+/**
+ * 月会費の決まり（要件定義書 2.4・D-4〜D-6・D-22・D-23）を守る所。
+ */
+@Service
+public class FeeService {
+
+	private static final int MIN_YEAR = 2000;
+
+	private static final int MAX_YEAR = 2100;
+
+	private final FeeRepository repository;
+
+	private final Clock clock;
+
+	public FeeService(FeeRepository repository, Clock clock) {
+		this.repository = repository;
+		this.clock = clock;
+	}
+
+	@Transactional(readOnly = true)
+	public FeeSettings settings() {
+		return repository.settings();
+	}
+
+	/** 月会費の額を変える（D-4）。変えた後の記録から効き、過去の記録の金額は変わらない（4.2） */
+	@Transactional
+	public FeeSettings updateSettings(FeeRequests.UpdateSettings req) {
+		return repository.updateSettings(req.monthlyFee(), req.version()).orElseThrow(ApiException::stale);
+	}
+
+	/**
+	 * 会費の月の表（F-3）。表の全部を同じ時点のデータから作る（読む途中で他の保存が混ざらない）。
+	 */
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+	public FeeMonth month(YearMonth month) {
+		checkYear("month", month);
+		return buildMonth(month);
+	}
+
+	/**
+	 * 支払いの記録（F-1・F-2）。金額は設定の月会費で決める（画面からは受け取らない）。
+	 * 返事は、その月の表（記録した後の状態）。
+	 */
+	@Transactional
+	public FeeMonth recordPayment(FeeRequests.RecordPayment req) {
+		checkYear("targetMonth", req.targetMonth());
+		if (req.receivedOn().isAfter(today())) {
+			throw ApiException.invalidField("receivedOn", "受け取った日に、先の日付は入れられません");
+		}
+		if (req.receivedOn().getYear() < MIN_YEAR) {
+			throw ApiException.invalidField("receivedOn", "受け取った日は " + MIN_YEAR + " 年以降にしてください");
+		}
+		if (!repository.memberExists(req.memberId())) {
+			throw ApiException.notFound("メンバー");
+		}
+		// 記録が終わるまで、月会費を変えさせない（記録する金額と、確かめた版をそろえる）
+		FeeSettings settings = repository.settingsForShare();
+		if (settings.version() != req.feeVersion()) {
+			throw new ApiException(HttpStatus.CONFLICT, "STALE", "月会費の設定が他の画面で変わりました（今は "
+					+ String.format("%,d", settings.monthlyFee()) + " 円）。読み直してから、もう一度記録してください");
+		}
+		try {
+			repository.insertPayment(req.memberId(), req.targetMonth(), req.receivedOn(), settings.monthlyFee());
+		}
+		catch (DuplicateKeyException e) {
+			// 2 つの画面・2 度押し。同時に届いても、DB の決まりで 2 つ目が断られる（F-2・5.2）
+			throw ApiException.rule("この人の " + req.targetMonth().getYear() + "年" + req.targetMonth().getMonthValue()
+					+ "月の会費は、もう記録されています。読み直してください");
+		}
+		catch (DataIntegrityViolationException e) {
+			// 確かめた後に、メンバーが他の画面で消された
+			throw ApiException.notFound("メンバー");
+		}
+		return buildMonth(req.targetMonth());
+	}
+
+	private FeeMonth buildMonth(YearMonth month) {
+		LocalDate today = today();
+		FeeSettings settings = repository.settings();
+		List<FeeMonth.Day> days = repository.activitiesOf(month);
+
+		Map<Long, Map<Long, Boolean>> absentByMember = new HashMap<>(); // 人 → (活動 → 欠席か)
+		for (FeeRepository.AttendanceRow t : repository.attendancesOf(month)) {
+			absentByMember.computeIfAbsent(t.memberId(), k -> new HashMap<>()).put(t.activityId(), t.absent());
+		}
+		Map<Long, FeeMonth.Payment> payments = new HashMap<>();
+		repository.paymentsOf(month).forEach(p -> payments.put(p.memberId(), p.payment()));
+
+		List<FeeMonth.Row> rows = new ArrayList<>();
+		int unpaid = 0;
+		for (FeeRepository.MemberRow m : repository.membersOf(month)) {
+			Map<Long, Boolean> absent = absentByMember.getOrDefault(m.id(), Map.of());
+			List<FeeMonth.Cell> cells = days.stream().map(d -> cell(d, absent.get(d.id()), today)).toList();
+			FeeMonth.Payment payment = payments.get(m.id());
+			FeeMonth.FeeStatus fee = feeStatus(cells, payment);
+			if (fee == FeeMonth.FeeStatus.UNPAID) {
+				unpaid++;
+			}
+			rows.add(new FeeMonth.Row(m.id(), m.name(), m.status(), cells, fee, payment));
+		}
+		return new FeeMonth(month, settings.monthlyFee(), settings.version(), today, days, rows, unpaid);
+	}
+
+	/** マス: 対象でない・中止・欠席・出席（日が過ぎた）・参加予定（今日か先。D-6） */
+	private static FeeMonth.Cell cell(FeeMonth.Day day, Boolean absent, LocalDate today) {
+		if (absent == null) {
+			return FeeMonth.Cell.NONE;
+		}
+		if (day.cancelled()) {
+			return FeeMonth.Cell.CANCELLED;
+		}
+		if (absent) {
+			return FeeMonth.Cell.ABSENT;
+		}
+		return day.heldOn().isBefore(today) ? FeeMonth.Cell.PRESENT : FeeMonth.Cell.PLANNED;
+	}
+
+	/**
+	 * 会費の状態。今の状態（休止・退会）は見ない: 出席した月は払う（D-22）、退会しても未払いは出し続ける（D-23）。
+	 * 休止中の人は活動の対象にならないので、出席が無く「集めない」になる（3.2 の例 1 の C）。
+	 */
+	private static FeeMonth.FeeStatus feeStatus(List<FeeMonth.Cell> cells, FeeMonth.Payment payment) {
+		if (payment != null) {
+			return FeeMonth.FeeStatus.PAID;
+		}
+		if (cells.contains(FeeMonth.Cell.PRESENT)) {
+			return FeeMonth.FeeStatus.UNPAID;
+		}
+		if (cells.contains(FeeMonth.Cell.PLANNED)) {
+			return FeeMonth.FeeStatus.NOT_YET;
+		}
+		return FeeMonth.FeeStatus.NONE;
+	}
+
+	private static void checkYear(String field, YearMonth month) {
+		if (month.getYear() < MIN_YEAR || month.getYear() > MAX_YEAR) {
+			throw ApiException.invalidField(field, "年は " + MIN_YEAR + "〜" + MAX_YEAR + " で指定してください");
+		}
+	}
+
+	private LocalDate today() {
+		return TimeConfig.today(clock);
+	}
+
+}

@@ -52,6 +52,7 @@ class ActivityConcurrencyTests {
 
 	@BeforeEach
 	void clean() {
+		jdbc.sql("DELETE FROM fee_payments").update();
 		jdbc.sql("DELETE FROM attendances").update();
 		jdbc.sql("DELETE FROM activities").update();
 		jdbc.sql("DELETE FROM members").update();
