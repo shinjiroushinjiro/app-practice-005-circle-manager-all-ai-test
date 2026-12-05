@@ -46,11 +46,8 @@ public class LocalOnlyFilter extends OncePerRequestFilter {
 	/** Sec-Fetch-Site の値のうち、別のサイトからの呼び出しを表すもの */
 	private static final Set<String> OTHER_SITES = Set.of("cross-site", "same-site");
 
-	private final JsonMapper json;
-
-	public LocalOnlyFilter(JsonMapper json) {
-		this.json = json;
-	}
+	/** 断りの文を JSON にするだけなので、自分で持つ（Spring の部品を受け取らない） */
+	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	@Override
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -80,7 +77,7 @@ public class LocalOnlyFilter extends OncePerRequestFilter {
 		response.setStatus(HttpStatus.FORBIDDEN.value());
 		response.setContentType(MediaType.APPLICATION_JSON_VALUE);
 		response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-		response.getWriter().write(json.writeValueAsString(new ApiError("FORBIDDEN", message, null)));
+		response.getWriter().write(JSON.writeValueAsString(new ApiError("FORBIDDEN", message, null)));
 	}
 
 }
