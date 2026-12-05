@@ -9,11 +9,15 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockFilterChain;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import example.circle.TestcontainersConfiguration;
+import jakarta.servlet.DispatcherType;
 
 /**
  * 外のサイトからの呼び出しを断る守り（LocalOnlyFilter、#34）のテスト。
@@ -115,7 +119,81 @@ class LocalOnlyFilterTests {
 		assertThat(post("127.0.0.1:8080", null)).hasStatus(201);
 	}
 
+	// ---- 守りのヘッダー（#36） ----
+
+	@Test
+	void 成功にも断りにも守りのヘッダーが付く() {
+		assertSafetyHeaders(mvc.get().uri("/api/members").header("Host", "127.0.0.1:8080").exchange(), 200);
+		assertSafetyHeaders(mvc.get().uri("/api/members/999999").header("Host", "127.0.0.1:8080").exchange(), 404);
+		assertSafetyHeaders(mvc.get().uri("/api/members").header("Host", "evil.example").exchange(), 403);
+		assertSafetyHeaders(post("127.0.0.1:8080", "https://evil.example"), 403);
+	}
+
+	// ---- 中身の大きさ（#36） ----
+
+	@Test
+	void 大きすぎる中身は断り_何も残らない() {
+		String memo = "架".repeat((int) LocalOnlyFilter.MAX_BODY_BYTES); // 3 バイトの文字なので上限を超える
+		MvcTestResult r = mvc.post()
+			.uri("/api/members")
+			.header("Host", "127.0.0.1:8080")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"name\":\"架空 一郎\",\"joinedOn\":\"2026-04-01\",\"memo\":\"" + memo + "\"}")
+			.exchange();
+		assertThat(r).hasStatus(413);
+		assertThat(r).bodyJson().extractingPath("$.code").isEqualTo("TOO_LARGE");
+		assertThat(members()).isZero();
+	}
+
+	@Test
+	void 大きさの分からない送り方は断る() {
+		MvcTestResult r = mvc.post()
+			.uri("/api/members")
+			.header("Host", "127.0.0.1:8080")
+			.header("Transfer-Encoding", "chunked")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(BODY)
+			.exchange();
+		assertThat(r).hasStatus(411);
+		assertThat(r).bodyJson().extractingPath("$.code").isEqualTo("LENGTH_REQUIRED");
+		assertThat(members()).isZero();
+	}
+
+	@Test
+	void 思わぬ失敗で_error_へ回った時もヘッダーを付け直す() throws Exception {
+		// レビューの指摘: 返事が作り直されると、最初に付けたヘッダーが消えるため
+		MockHttpServletRequest req = new MockHttpServletRequest("GET", "/error");
+		req.setDispatcherType(DispatcherType.ERROR);
+		MockHttpServletResponse res = new MockHttpServletResponse();
+		MockFilterChain chain = new MockFilterChain();
+		new LocalOnlyFilter().doFilter(req, res, chain);
+		assertThat(chain.getRequest()).isSameAs(req); // 先へ進んだ
+		assertThat(res.getHeader("X-Frame-Options")).isEqualTo("DENY");
+		assertThat(res.getHeader("Cache-Control")).isEqualTo("no-store");
+	}
+
+	@Test
+	void 上限より小さい中身は通す() {
+		// 2,000 文字のメモ（いちばん大きい入力）は通る
+		MvcTestResult r = mvc.post()
+			.uri("/api/members")
+			.header("Host", "127.0.0.1:8080")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"name\":\"架空 一郎\",\"joinedOn\":\"2026-04-01\",\"memo\":\"" + "架".repeat(2000) + "\"}")
+			.exchange();
+		assertThat(r).hasStatus(201);
+	}
+
 	// ---- 補助 ----
+
+	private static void assertSafetyHeaders(MvcTestResult r, int status) {
+		assertThat(r).hasStatus(status);
+		assertThat(r).headers().hasValue("X-Content-Type-Options", "nosniff");
+		assertThat(r).headers().hasValue("X-Frame-Options", "DENY");
+		assertThat(r).headers().hasValue("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
+		assertThat(r).headers().hasValue("Referrer-Policy", "no-referrer");
+		assertThat(r).headers().hasValue("Cache-Control", "no-store");
+	}
 
 	private MvcTestResult post(String host, String origin) {
 		var req = mvc.post().uri("/api/members").header("Host", host).contentType(MediaType.APPLICATION_JSON).content(BODY);

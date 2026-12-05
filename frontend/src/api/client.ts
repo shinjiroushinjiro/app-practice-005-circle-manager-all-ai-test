@@ -27,6 +27,9 @@ const KIND_BY_CODE: Record<string, FailureKind> = {
   NOT_FOUND: 'notFound',
   VALIDATION: 'validation',
   RULE: 'rule',
+  // 中身が大きすぎる（413）・大きさが分からない（411）。理由の文を帯に出す（#36 のレビュー）
+  TOO_LARGE: 'rule',
+  LENGTH_REQUIRED: 'rule',
 };
 
 type ApiErrorBody = { code?: unknown; message?: unknown; fieldErrors?: unknown };
