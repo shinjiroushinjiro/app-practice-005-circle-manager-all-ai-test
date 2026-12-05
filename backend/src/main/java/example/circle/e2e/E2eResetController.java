@@ -27,6 +27,8 @@ public class E2eResetController {
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	@Transactional
 	public void reset() {
+		jdbc.sql("DELETE FROM fee_payments").update();
+		jdbc.sql("UPDATE settings SET monthly_fee = 3000, version = 0").update();
 		jdbc.sql("DELETE FROM attendances").update();
 		jdbc.sql("DELETE FROM activities").update();
 		jdbc.sql("DELETE FROM members").update();

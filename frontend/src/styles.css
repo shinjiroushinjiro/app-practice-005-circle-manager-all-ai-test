@@ -80,4 +80,10 @@ th { background: #f6f6f6; font-weight: normal; color: #555; }
 .year-switch { display: flex; gap: 10px; align-items: center; margin: 8px 0 4px; }
 table.participation th, table.participation td { text-align: center; padding: 4px 2px; font-size: 13px; }
 table.participation caption { text-align: left; caption-side: bottom; }
+/* 会費の月の表（#38）。未払いの行は薄い赤。色だけでなく「未払い」の文でも伝える */
+.fee-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.fee-summary { font-size: 15px; margin: 8px 0 2px; }
+.fee-table .num { text-align: center; white-space: nowrap; }
+.fee-table tbody th { background: none; color: inherit; white-space: nowrap; }
+.fee-table tr.unpaid { background: var(--red-bg); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
