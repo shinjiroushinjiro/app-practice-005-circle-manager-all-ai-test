@@ -36,7 +36,7 @@ describe('request', () => {
     await expect(request('GET', '/api/members')).rejects.toMatchObject({ kind: 'network' });
   });
 
-  it('書き込みが成功した時だけ知らせる（読むだけ・断られた時は知らせない）', async () => {
+  it('書き込みが成功した時と通信が切れた時に知らせる（読むだけ・断られた時は知らせない）', async () => {
     const listener = vi.fn();
     const stop = onDataChanged(listener);
     const json = (status: number, body: unknown) =>
@@ -55,10 +55,17 @@ describe('request', () => {
     await request('DELETE', '/api/fees/payments/1?memberId=1');
     expect(listener).toHaveBeenCalledTimes(2);
 
+    // 書き込みの通信が切れた時も知らせる（保存できたか分からないので、読み直してもらう）。読むだけなら知らせない
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+    await expect(request('POST', '/api/members', {})).rejects.toMatchObject({ kind: 'network' });
+    expect(listener).toHaveBeenCalledTimes(3);
+    await expect(request('GET', '/api/members')).rejects.toMatchObject({ kind: 'network' });
+    expect(listener).toHaveBeenCalledTimes(3);
+
     stop();
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json(201, { id: 2 })));
     await request('POST', '/api/members', {});
-    expect(listener).toHaveBeenCalledTimes(2);
+    expect(listener).toHaveBeenCalledTimes(3);
   });
 
   it('204 は中身なしで成功', async () => {

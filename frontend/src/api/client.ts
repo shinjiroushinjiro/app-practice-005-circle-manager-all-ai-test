@@ -55,6 +55,7 @@ export function toFailure(status: number, body: unknown): ApiFailure {
 }
 
 // 書き込み（GET 以外）が成功したら知らせる。「気をつけること」の帯（H-2）が、どの画面で保存しても読み直すため（#41）
+// 通信が途中で切れた時も知らせる（サーバーでは保存できていて、返事だけが届かなかったことがある。読み直すだけなので害は無い）
 const dataEvents = new EventTarget();
 const DATA_CHANGED = 'data-changed';
 
@@ -66,6 +67,9 @@ export function onDataChanged(listener: () => void): () => void {
 
 /** API を呼ぶ。成功なら中身（204 なら undefined）、失敗なら ApiFailure を投げる */
 export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const changed = () => {
+    if (method !== 'GET') dataEvents.dispatchEvent(new Event(DATA_CHANGED));
+  };
   let res: Response;
   try {
     res = await fetch(path, {
@@ -74,17 +78,19 @@ export async function request<T>(method: string, path: string, body?: unknown): 
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
+    changed();
     throw new ApiFailure('network', NETWORK_MESSAGE);
   }
-  const changed = () => {
-    if (method !== 'GET') dataEvents.dispatchEvent(new Event(DATA_CHANGED));
-  };
   if (res.status === 204) {
     changed();
     return undefined as T;
   }
   const data: unknown = await res.json().catch(() => null);
-  if (!res.ok) throw toFailure(res.status, data);
+  if (!res.ok) {
+    const failure = toFailure(res.status, data);
+    if (failure.kind === 'network') changed(); // 中継が返事を返せなかった（保存できたか分からない）
+    throw failure;
+  }
   changed();
   return data as T;
 }

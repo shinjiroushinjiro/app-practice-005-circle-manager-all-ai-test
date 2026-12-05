@@ -69,9 +69,11 @@ export function FeesPage({ active, jump = null }: Props) {
     wasActive.current = active;
   }, [active, reload]);
 
-  // 「気をつけること」の帯から来た時: その月を開く（同じ月なら、上の読み直しで足りる）
+  // 「気をつけること」の帯から来た時: その月を開く。同じ月なら読み直す（帯と表の数をそろえる。レビューの指摘）
   useEffect(() => {
-    if (jump && jump.month !== monthRef.current) moveMonth(jump.month);
+    if (!jump) return;
+    if (jump.month !== monthRef.current) moveMonth(jump.month);
+    else void reload();
     // jump が変わった時だけ動かす
   }, [jump]);
 
