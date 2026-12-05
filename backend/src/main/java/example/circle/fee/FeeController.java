@@ -38,7 +38,9 @@ public class FeeController {
 	@PostMapping("/payments")
 	@ResponseStatus(HttpStatus.CREATED)
 	public FeeMonth recordPayment(@Valid @RequestBody FeeRequests.RecordPayment req) {
-		return service.recordPayment(req);
+		service.recordPayment(req);
+		// 返事は、記録した後のその月の表。表は月の読み込みと同じく、同じ時点のデータから作る（レビューの指摘）
+		return service.month(req.targetMonth());
 	}
 
 	@GetMapping("/settings")

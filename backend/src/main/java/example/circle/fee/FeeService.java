@@ -54,47 +54,6 @@ public class FeeService {
 	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	public FeeMonth month(YearMonth month) {
 		checkYear("month", month);
-		return buildMonth(month);
-	}
-
-	/**
-	 * 支払いの記録（F-1・F-2）。金額は設定の月会費で決める（画面からは受け取らない）。
-	 * 返事は、その月の表（記録した後の状態）。
-	 */
-	@Transactional
-	public FeeMonth recordPayment(FeeRequests.RecordPayment req) {
-		checkYear("targetMonth", req.targetMonth());
-		if (req.receivedOn().isAfter(today())) {
-			throw ApiException.invalidField("receivedOn", "受け取った日に、先の日付は入れられません");
-		}
-		if (req.receivedOn().getYear() < MIN_YEAR) {
-			throw ApiException.invalidField("receivedOn", "受け取った日は " + MIN_YEAR + " 年以降にしてください");
-		}
-		if (!repository.memberExists(req.memberId())) {
-			throw ApiException.notFound("メンバー");
-		}
-		// 記録が終わるまで、月会費を変えさせない（記録する金額と、確かめた版をそろえる）
-		FeeSettings settings = repository.settingsForShare();
-		if (settings.version() != req.feeVersion()) {
-			throw new ApiException(HttpStatus.CONFLICT, "STALE", "月会費の設定が他の画面で変わりました（今は "
-					+ String.format("%,d", settings.monthlyFee()) + " 円）。読み直してから、もう一度記録してください");
-		}
-		try {
-			repository.insertPayment(req.memberId(), req.targetMonth(), req.receivedOn(), settings.monthlyFee());
-		}
-		catch (DuplicateKeyException e) {
-			// 2 つの画面・2 度押し。同時に届いても、DB の決まりで 2 つ目が断られる（F-2・5.2）
-			throw ApiException.rule("この人の " + req.targetMonth().getYear() + "年" + req.targetMonth().getMonthValue()
-					+ "月の会費は、もう記録されています。読み直してください");
-		}
-		catch (DataIntegrityViolationException e) {
-			// 確かめた後に、メンバーが他の画面で消された
-			throw ApiException.notFound("メンバー");
-		}
-		return buildMonth(req.targetMonth());
-	}
-
-	private FeeMonth buildMonth(YearMonth month) {
 		LocalDate today = today();
 		FeeSettings settings = repository.settings();
 		List<FeeMonth.Day> days = repository.activitiesOf(month);
@@ -119,6 +78,46 @@ public class FeeService {
 			rows.add(new FeeMonth.Row(m.id(), m.name(), m.status(), cells, fee, payment));
 		}
 		return new FeeMonth(month, settings.monthlyFee(), settings.version(), today, days, rows, unpaid);
+	}
+
+	/**
+	 * 支払いの記録（F-1・F-2）。金額は設定の月会費で決める（画面からは受け取らない）。
+	 * その月に出席も参加予定も無い人（集めない月）は断る（D-24。画面だけでなく、ここでも守る）。
+	 */
+	@Transactional
+	public void recordPayment(FeeRequests.RecordPayment req) {
+		checkYear("targetMonth", req.targetMonth());
+		if (req.receivedOn().isAfter(today())) {
+			throw ApiException.invalidField("receivedOn", "受け取った日に、先の日付は入れられません");
+		}
+		if (req.receivedOn().getYear() < MIN_YEAR) {
+			throw ApiException.invalidField("receivedOn", "受け取った日は " + MIN_YEAR + " 年以降にしてください");
+		}
+		if (!repository.memberExists(req.memberId())) {
+			throw ApiException.notFound("メンバー");
+		}
+		if (repository.countChargeable(req.memberId(), req.targetMonth()) == 0) {
+			throw ApiException.rule("この人は " + req.targetMonth().getYear() + "年" + req.targetMonth().getMonthValue()
+					+ "月に出席も参加予定もないので、会費を集めない月です。読み直してください");
+		}
+		// 記録が終わるまで、月会費を変えさせない（記録する金額と、確かめた版をそろえる）
+		FeeSettings settings = repository.settingsForShare();
+		if (settings.version() != req.feeVersion()) {
+			throw new ApiException(HttpStatus.CONFLICT, "STALE", "月会費の設定が他の画面で変わりました（今は "
+					+ String.format("%,d", settings.monthlyFee()) + " 円）。読み直してから、もう一度記録してください");
+		}
+		try {
+			repository.insertPayment(req.memberId(), req.targetMonth(), req.receivedOn(), settings.monthlyFee());
+		}
+		catch (DuplicateKeyException e) {
+			// 2 つの画面・2 度押し。同時に届いても、DB の決まりで 2 つ目が断られる（F-2・5.2）
+			throw ApiException.rule("この人の " + req.targetMonth().getYear() + "年" + req.targetMonth().getMonthValue()
+					+ "月の会費は、もう記録されています。読み直してください");
+		}
+		catch (DataIntegrityViolationException e) {
+			// 確かめた後に、メンバーが他の画面で消された
+			throw ApiException.notFound("メンバー");
+		}
 	}
 
 	/** マス: 対象でない・中止・欠席・出席（日が過ぎた）・参加予定（今日か先。D-6） */

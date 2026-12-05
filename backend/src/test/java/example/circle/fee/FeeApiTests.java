@@ -129,6 +129,7 @@ class FeeApiTests {
 	void 金額は設定の月会費で決まり_設定を変えても過去の記録は変わらない_D4() {
 		long a = member("架空 一郎", today.minusYears(1));
 		long b = member("架空 二郎", today.minusYears(1));
+		activityId(today);
 		YearMonth ym = YearMonth.from(today);
 		assertThat(record(a, ym, today, 0)).hasStatus(201);
 
@@ -147,6 +148,7 @@ class FeeApiTests {
 	@Test
 	void 画面から金額を送っても使わない() {
 		long a = member("架空 一郎", today.minusYears(1));
+		activityId(today);
 		Map<String, Object> b = new HashMap<>(Map.of("memberId", a, "targetMonth", YearMonth.from(today).toString(),
 				"receivedOn", today.toString(), "feeVersion", 0));
 		b.put("amount", 1);
@@ -157,6 +159,7 @@ class FeeApiTests {
 	@Test
 	void 古い画面の月会費で記録すると断る() {
 		long a = member("架空 一郎", today.minusYears(1));
+		activityId(today);
 		assertThat(put("/api/fees/settings", Map.of("monthlyFee", 3500, "version", 0))).hasStatus(200);
 		MvcTestResult r = record(a, YearMonth.from(today), today, 0);
 		assertThat(r).hasStatus(409);
@@ -167,6 +170,7 @@ class FeeApiTests {
 	@Test
 	void 同じ人と同じ月の2回目は断る_F2() {
 		long a = member("架空 一郎", today.minusYears(1));
+		activityId(today);
 		YearMonth ym = YearMonth.from(today);
 		assertThat(record(a, ym, today, 0)).hasStatus(201);
 		MvcTestResult again = record(a, ym, today, 0);
@@ -179,6 +183,7 @@ class FeeApiTests {
 	void 前の月の会費を次の月に受け取れる_D5() {
 		long a = member("架空 一郎", today.minusYears(1));
 		YearMonth last = YearMonth.from(today).minusMonths(1);
+		activityId(last.atDay(1));
 		assertThat(record(a, last, today, 0)).hasStatus(201);
 		assertThat(row(month(last), a).get("payment").get("receivedOn").asString()).isEqualTo(today.toString());
 	}
@@ -196,6 +201,25 @@ class FeeApiTests {
 		assertThat(mvc.get().uri("/api/fees?month=1999-01").exchange()).hasStatus(400);
 		assertThat(mvc.get().uri("/api/fees?month=abc").exchange()).hasStatus(400);
 		assertThat(mvc.get().uri("/api/fees").exchange()).hasStatus(400);
+	}
+
+	@Test
+	void 集めない月の人は記録できない_D24() {
+		int y = today.getYear() - 1;
+		long a = member("架空 欠席", LocalDate.of(y - 1, 1, 1));
+		long other = member("架空 出席", LocalDate.of(y - 1, 1, 1));
+		long act = activityId(LocalDate.of(y, 3, 7));
+		absent(act, a);
+		// 全部欠席の月・活動の無い月・中止だけの月は断る
+		MvcTestResult r = record(a, YearMonth.of(y, 3), today, 0);
+		assertThat(r).hasStatus(409);
+		assertThat(r).bodyJson().extractingPath("$.message").asString().contains("集めない月");
+		assertThat(record(other, YearMonth.of(y, 4), today, 0)).hasStatus(409);
+		long cancelled = activityId(LocalDate.of(y, 5, 7));
+		cancel(cancelled);
+		assertThat(record(other, YearMonth.of(y, 5), today, 0)).hasStatus(409);
+		assertThat(record(other, YearMonth.of(y, 3), today, 0)).hasStatus(201);
+		assertThat(jdbc.sql("SELECT count(*) FROM fee_payments").query(Long.class).single()).isEqualTo(1);
 	}
 
 	// ---- 月会費の設定（D-4） ----
@@ -217,6 +241,7 @@ class FeeApiTests {
 	@Test
 	void 会費の記録がある人は消せない() {
 		long a = member("架空 一郎", today.minusYears(1));
+		activityId(today);
 		assertThat(record(a, YearMonth.from(today), today, 0)).hasStatus(201);
 		int version = body(mvc.get().uri("/api/members/" + a).exchange()).get("version").asInt();
 		MvcTestResult r = mvc.delete().uri("/api/members/" + a + "?version=" + version).exchange();

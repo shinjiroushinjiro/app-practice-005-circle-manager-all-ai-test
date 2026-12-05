@@ -80,6 +80,19 @@ test('他の画面で先に記録されていたら断り、読み直すと払�
   await expect(area(page).getByRole('alert')).toHaveCount(0);
 });
 
+test('受け取りの途中でタブを移り、戻った時に記録済みなら、受け取りの欄を閉じる', async ({ page, request }) => {
+  const { present, lm } = await openLastMonth(page, request);
+  await row(page, '架空 出田').getByRole('button', { name: /受け取る/ }).click();
+  await page.getByRole('tab', { name: '活動' }).click();
+  const res = await request.post('/api/fees/payments', {
+    data: { memberId: present, targetMonth: lm.month, receivedOn: dayFromToday(0), feeVersion: 0 },
+  });
+  expect(res.status()).toBe(201);
+  await page.getByRole('tab', { name: '会費' }).click();
+  await expect(row(page, '架空 出田')).toContainText('払い済み');
+  await expect(row(page, '架空 出田').getByLabel('受け取った日')).toHaveCount(0);
+});
+
 test('月会費を変えると、これからの記録から効く。古い画面の金額のままでは記録できない', async ({ page, request }) => {
   await openLastMonth(page, request);
 

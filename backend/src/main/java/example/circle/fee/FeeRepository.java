@@ -65,6 +65,20 @@ public class FeeRepository {
 		return jdbc.sql("SELECT count(*) FROM members WHERE id = :id").param("id", memberId).query(Long.class).single() > 0;
 	}
 
+	/** その月に、出席したか参加予定の活動（中止でない・欠席でない）の数。0 なら「集めない」月（D-24） */
+	public long countChargeable(long memberId, YearMonth month) {
+		return jdbc.sql("""
+				SELECT count(*) FROM attendances t JOIN activities a ON a.id = t.activity_id
+				WHERE t.member_id = :memberId AND NOT t.absent AND NOT a.cancelled
+				  AND a.held_on BETWEEN :from AND :to
+				""")
+			.param("memberId", memberId)
+			.param("from", month.atDay(1))
+			.param("to", month.atEndOfMonth())
+			.query(Long.class)
+			.single();
+	}
+
 	/** その月の活動（列） */
 	public List<FeeMonth.Day> activitiesOf(YearMonth month) {
 		return jdbc.sql("""

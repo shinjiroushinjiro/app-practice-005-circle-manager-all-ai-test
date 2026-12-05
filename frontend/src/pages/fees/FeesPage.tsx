@@ -25,6 +25,12 @@ const CELL_TEXT: Record<FeeCell, { mark: string; label: string }> = {
   CANCELLED: { mark: '中止', label: '中止' },
 };
 
+/** 受け取りを記録できる行か（未払い・これからの人だけ。D-24） */
+function canPay(data: FeeMonth, memberId: number): boolean {
+  const row = data.rows.find((r) => r.memberId === memberId);
+  return Boolean(row && !row.payment && row.fee !== 'NONE');
+}
+
 export function FeesPage({ active }: { active: boolean }) {
   const [month, setMonth] = useState(() => monthOf(todayInTokyo()));
   const [data, setData] = useState<FeeMonth | null>(null);
@@ -45,6 +51,7 @@ export function FeesPage({ active }: { active: boolean }) {
       const fresh = await getFeeMonth(monthRef.current);
       if (mine !== seq.current) return;
       setData(fresh);
+      setPaying((p) => (p && canPay(fresh, p.memberId) ? p : null)); // 他の画面で記録済みになった人の欄は閉じる
       setLoadError(null);
     } catch (e) {
       if (mine !== seq.current) return;
@@ -151,6 +158,7 @@ export function FeesPage({ active }: { active: boolean }) {
   function onBarReload() {
     void run(async () => {
       setPaying(null);
+      setFeeEdit(null); // 古い額のまま、もう一度保存しないように（レビューの指摘）
       setBar(null);
       await reload();
     });
@@ -343,7 +351,7 @@ function FeeTable({ data, paying, busy, onStart, onChangeDate, onSave, onCancel 
               </td>
             ))}
             <td>
-              {paying?.memberId === row.memberId ? (
+              {paying?.memberId === row.memberId && canPay(data, row.memberId) ? (
                 <PayForm row={row} paying={paying} monthlyFee={data.monthlyFee} busy={busy} onChangeDate={onChangeDate} onSave={onSave} onCancel={onCancel} />
               ) : (
                 <FeeCellView row={row} busy={busy || paying !== null} onStart={onStart} />

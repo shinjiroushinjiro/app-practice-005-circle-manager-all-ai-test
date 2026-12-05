@@ -3,6 +3,7 @@ package example.circle.fee;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.YearMonth;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -22,6 +23,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import example.circle.TestcontainersConfiguration;
+import example.circle.activity.ActivityCategory;
+import example.circle.activity.ActivityRequests;
+import example.circle.activity.ActivityService;
 import example.circle.common.ApiException;
 import example.circle.common.TimeConfig;
 import example.circle.member.MemberRequests;
@@ -40,6 +44,9 @@ class FeeConcurrencyTests {
 
 	@Autowired
 	MemberService memberService;
+
+	@Autowired
+	ActivityService activityService;
 
 	@Autowired
 	TransactionTemplate tx;
@@ -68,7 +75,7 @@ class FeeConcurrencyTests {
 
 	@Test
 	void 二つの画面で同じ人と月を同時に記録しても_一つだけ残る() throws Exception {
-		long memberId = memberService.create(new MemberRequests.Create("架空 一郎", today.minusMonths(1), "")).id();
+		long memberId = memberWithActivityToday();
 		FeeRequests.RecordPayment req = new FeeRequests.RecordPayment(memberId, YearMonth.from(today), today, 0);
 		CountDownLatch recorded = new CountDownLatch(1);
 		CountDownLatch release = new CountDownLatch(1);
@@ -94,7 +101,7 @@ class FeeConcurrencyTests {
 
 	@Test
 	void 記録の途中で月会費を変えると_記録が終わるのを待ち_記録は前の額のまま() throws Exception {
-		long memberId = memberService.create(new MemberRequests.Create("架空 一郎", today.minusMonths(1), "")).id();
+		long memberId = memberWithActivityToday();
 		CountDownLatch recorded = new CountDownLatch(1);
 		CountDownLatch release = new CountDownLatch(1);
 
@@ -113,6 +120,40 @@ class FeeConcurrencyTests {
 		record.get(10, TimeUnit.SECONDS);
 		assertThat(change.get(10, TimeUnit.SECONDS).monthlyFee()).isEqualTo(4000);
 		assertThat(jdbc.sql("SELECT amount FROM fee_payments").query(Integer.class).single()).isEqualTo(3000);
+	}
+
+	@Test
+	void 月会費を変えている途中に古い版で記録すると_変更が終わるのを待ってから断る() throws Exception {
+		long memberId = memberWithActivityToday();
+		CountDownLatch changed = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+
+		// 1: 月会費を変えて、まだ確定しないで止まる
+		Future<?> change = pool.submit(() -> tx.execute(s -> {
+			feeService.updateSettings(new FeeRequests.UpdateSettings(4000, 0));
+			changed.countDown();
+			await(release);
+			return null;
+		}));
+		assertThat(changed.await(10, TimeUnit.SECONDS)).isTrue();
+
+		// 2: 変える前の版（0）で記録する。1 の確定を待ち、古い版なので断られるはず
+		Future<?> record = pool.submit(() -> feeService
+			.recordPayment(new FeeRequests.RecordPayment(memberId, YearMonth.from(today), today, 0)));
+		assertWaiting(record);
+
+		release.countDown();
+		change.get(10, TimeUnit.SECONDS);
+		assertRejected(record, "月会費の設定が他の画面で変わりました");
+		assertThat(jdbc.sql("SELECT count(*) FROM fee_payments").query(Long.class).single()).isZero();
+	}
+
+	/** 在籍のメンバーと、今日の活動（その人が参加予定）を作る */
+	private long memberWithActivityToday() {
+		long memberId = memberService.create(new MemberRequests.Create("架空 一郎", today.minusMonths(1), "")).id();
+		activityService.create(new ActivityRequests.Create(today, LocalTime.of(19, 0), LocalTime.of(21, 0),
+				ActivityCategory.READING, "架空の会", ""));
+		return memberId;
 	}
 
 	private static void assertRejected(Future<?> f, String message) throws Exception {
