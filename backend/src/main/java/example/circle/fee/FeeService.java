@@ -53,8 +53,16 @@ public class FeeService {
 	 */
 	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	public FeeMonth month(YearMonth month) {
+		return month(month, today());
+	}
+
+	/**
+	 * today の時点で数えた、会費の月の表。いくつかの月を同じ「今日」で数えるときに使う（「気をつけること」の帯。#41）。
+	 * 呼ぶ側のトランザクションの中で呼べば、同じ時点のデータから作られる。
+	 */
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+	public FeeMonth month(YearMonth month, LocalDate today) {
 		checkYear("month", month);
-		LocalDate today = today();
 		FeeSettings settings = repository.settings();
 		List<FeeMonth.Day> days = repository.activitiesOf(month);
 

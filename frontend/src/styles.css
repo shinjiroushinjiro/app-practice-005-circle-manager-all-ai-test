@@ -80,6 +80,11 @@ th { background: #f6f6f6; font-weight: normal; color: #555; }
 .year-switch { display: flex; gap: 10px; align-items: center; margin: 8px 0 4px; }
 table.participation th, table.participation td { text-align: center; padding: 4px 2px; font-size: 13px; }
 table.participation caption { text-align: left; caption-side: bottom; }
+/* 「気をつけること」の帯（H-2、#41）。どのタブでも上に出す */
+.notice-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 6px 16px; background: #fff; border-bottom: 1px solid var(--line); font-size: 14px; }
+.notice { border: 1px solid var(--red); background: var(--red-bg); color: inherit; border-radius: 4px; padding: 2px 10px; }
+.notice:hover { text-decoration: underline; }
+
 /* 会費の月の表（#38）。未払いの行は薄い赤。色だけでなく「未払い」の文でも伝える */
 .fee-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
 .fee-summary { font-size: 15px; margin: 8px 0 2px; }

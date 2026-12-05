@@ -1,6 +1,8 @@
 // 上のタブ 5 つ（screen-design.md の案 2）。今動くのは活動・メンバー・会費で、ほかは機能の PR で足す。
 // タブを切り替えても、書きかけの内容が消えないように、どのタブも隠すだけにする。
+// どのタブでも、上に「気をつけること」の帯を出す（H-2、#41）。
 import { useState } from 'react';
+import { NoticeBar } from './components/NoticeBar';
 import { ActivitiesPage } from './pages/activities/ActivitiesPage';
 import { FeesPage } from './pages/fees/FeesPage';
 import { MembersPage } from './pages/members/MembersPage';
@@ -11,6 +13,8 @@ type Tab = (typeof TABS)[number];
 export function App() {
   // 最初に開くのは活動のタブ（H-1）
   const [tab, setTab] = useState<Tab>('活動');
+  // 「気をつけること」から会費のタブのその月へ移る合図。n は同じ月をもう一度押した時も移るため
+  const [feeJump, setFeeJump] = useState<{ month: string; n: number } | null>(null);
 
   return (
     <>
@@ -32,6 +36,13 @@ export function App() {
           ))}
         </nav>
       </header>
+      <NoticeBar
+        tab={tab}
+        onOpenFees={(month) => {
+          setTab('会費');
+          setFeeJump((j) => ({ month, n: (j?.n ?? 0) + 1 }));
+        }}
+      />
       <main>
         {TABS.map((t) => (
           <div key={t} role="tabpanel" id={`panel-${t}`} aria-labelledby={`tab-${t}`} hidden={t !== tab}>
@@ -40,7 +51,7 @@ export function App() {
             ) : t === 'メンバー' ? (
               <MembersPage active={tab === 'メンバー'} />
             ) : t === '会費' ? (
-              <FeesPage active={tab === '会費'} />
+              <FeesPage active={tab === '会費'} jump={feeJump} />
             ) : (
               <p className="soon">「{t}」は準備中です（段階 1〜3 の順に作ります）。</p>
             )}
