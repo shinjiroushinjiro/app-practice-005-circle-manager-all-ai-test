@@ -5,14 +5,12 @@ import { ApiFailure, NETWORK_MESSAGE } from '../../api/client';
 import { getFeeMonth, recordPayment, updateFeeSettings, type FeeCell, type FeeMonth, type FeeRow } from '../../api/fees';
 import { STATUS_LABEL } from '../../api/members';
 import { FailureBar } from '../../components/FailureBar';
+import { PayForm, canPay, type Paying } from '../../components/PayForm';
 import { formatDate, formatDay, formatMonth, formatYen, monthOf, shiftMonth, todayInTokyo } from '../../format';
 import { parseMonthlyFee, validateReceivedOn } from './validate';
 
 /** 上の赤い帯。reload があれば「読み直す」のボタンを出す */
 type Bar = { message: string; reload?: boolean };
-
-/** 受け取りの記録の途中（1 人分） */
-type Paying = { memberId: number; receivedOn: string; error: string | null };
 
 /** 月会費の変更の途中 */
 type FeeEdit = { text: string; error: string | null };
@@ -24,12 +22,6 @@ const CELL_TEXT: Record<FeeCell, { mark: string; label: string }> = {
   PLANNED: { mark: '予定', label: '参加予定' },
   CANCELLED: { mark: '中止', label: '中止' },
 };
-
-/** 受け取りを記録できる行か（未払い・これからの人だけ。D-24） */
-function canPay(data: FeeMonth, memberId: number): boolean {
-  const row = data.rows.find((r) => r.memberId === memberId);
-  return Boolean(row && !row.payment && row.fee !== 'NONE');
-}
 
 export function FeesPage({ active }: { active: boolean }) {
   const [month, setMonth] = useState(() => monthOf(todayInTokyo()));
@@ -352,7 +344,17 @@ function FeeTable({ data, paying, busy, onStart, onChangeDate, onSave, onCancel 
             ))}
             <td>
               {paying?.memberId === row.memberId && canPay(data, row.memberId) ? (
-                <PayForm row={row} paying={paying} monthlyFee={data.monthlyFee} busy={busy} onChangeDate={onChangeDate} onSave={onSave} onCancel={onCancel} />
+                <PayForm
+                  memberId={row.memberId}
+                  name={row.name}
+                  monthlyFee={data.monthlyFee}
+                  receivedOn={paying.receivedOn}
+                  error={paying.error}
+                  busy={busy}
+                  onChangeDate={onChangeDate}
+                  onSave={() => onSave(row)}
+                  onCancel={onCancel}
+                />
               ) : (
                 <FeeCellView row={row} busy={busy || paying !== null} onStart={onStart} />
               )}
@@ -380,49 +382,5 @@ function FeeCellView({ row, busy, onStart }: { row: FeeRow; busy: boolean; onSta
         受け取る
       </button>
     </span>
-  );
-}
-
-type PayProps = {
-  row: FeeRow;
-  paying: Paying;
-  monthlyFee: number;
-  busy: boolean;
-  onChangeDate: (receivedOn: string) => void;
-  onSave: (row: FeeRow) => void;
-  onCancel: () => void;
-};
-
-/** 受け取りの記録（F-1）。金額は月会費で決まり、ここでは変えられない */
-function PayForm({ row, paying, monthlyFee, busy, onChangeDate, onSave, onCancel }: PayProps) {
-  const id = `received-${row.memberId}`;
-  return (
-    <div>
-      <label htmlFor={id} style={{ display: 'inline', marginTop: 0, marginRight: 4 }}>
-        受け取った日
-      </label>
-      <input
-        id={id}
-        type="date"
-        value={paying.receivedOn}
-        max={todayInTokyo()}
-        disabled={busy}
-        aria-invalid={Boolean(paying.error)}
-        aria-describedby={paying.error ? `${id}-err` : undefined}
-        onChange={(e) => onChangeDate(e.target.value)}
-      />{' '}
-      <button type="button" className="btn main" disabled={busy} onClick={() => onSave(row)}>
-        {formatYen(monthlyFee)} を記録する
-      </button>{' '}
-      <button type="button" className="btn quiet" disabled={busy} onClick={onCancel}>
-        やめる
-      </button>
-      {busy && <span className="gray"> 送っています…</span>}
-      {paying.error && (
-        <div id={`${id}-err`} className="err">
-          {paying.error}
-        </div>
-      )}
-    </div>
   );
 }

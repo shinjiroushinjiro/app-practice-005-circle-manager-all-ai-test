@@ -42,6 +42,18 @@ export function recordPayment(memberId: number, targetMonth: string, receivedOn:
   return request<FeeMonth>('POST', `${BASE}/payments`, { memberId, targetMonth, receivedOn, feeVersion });
 }
 
+/** 支払いの履歴の 1 行（F-5） */
+export type MemberPayment = { id: number; targetMonth: string; receivedOn: string; amount: number };
+
+export function listPayments(memberId: number): Promise<MemberPayment[]> {
+  return request<MemberPayment[]>('GET', `${BASE}/payments?memberId=${memberId}`);
+}
+
+/** 支払いの取り消し（F-6。本当に消す） */
+export function deletePayment(id: number): Promise<void> {
+  return request<void>('DELETE', `${BASE}/payments/${id}`);
+}
+
 export function updateFeeSettings(monthlyFee: number, version: number): Promise<FeeSettings> {
   return request<FeeSettings>('PUT', `${BASE}/settings`, { monthlyFee, version });
 }
