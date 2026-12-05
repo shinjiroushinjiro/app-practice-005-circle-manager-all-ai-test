@@ -18,6 +18,7 @@ import { FailureBar } from '../../components/FailureBar';
 import { formatDate, todayInTokyo } from '../../format';
 import { isLongAbsent, LONG_ABSENCE_DAYS } from './longAbsence';
 import { ParticipationBox } from './ParticipationBox';
+import { PaymentHistoryBox } from './PaymentHistoryBox';
 import { MEMO_MAX, NAME_MAX, normalizeMember, validateMember, type MemberFieldErrors } from './validate';
 
 type Selection = { mode: 'none' } | { mode: 'new' } | { mode: 'edit'; member: Member };
@@ -77,6 +78,7 @@ export function MembersPage({ active }: { active: boolean }) {
   }, [includeLeft, reloadList]);
 
   // 活動のタブから戻った時: 一覧と参加状況を読み直す（欠席・中止で、最後の出席が変わっていることがある。レビューの指摘）
+  // 会費の支払いの履歴も同じ合図で読み直す（会費・活動のタブで記録されていることがある。#40）
   const wasActive = useRef(active);
   useEffect(() => {
     if (active && !wasActive.current) {
@@ -279,6 +281,9 @@ export function MembersPage({ active }: { active: boolean }) {
               {dirty && !busy && <span className="yellow">保存していない変更があります</span>}
             </div>
             {selection.mode === 'edit' && <ParticipationBox key={selection.member.id} member={selection.member} refreshKey={refreshKey} />}
+            {selection.mode === 'edit' && (
+              <PaymentHistoryBox key={`pay-${selection.member.id}`} member={selection.member} refreshKey={refreshKey} />
+            )}
             {selection.mode === 'edit' && (
               <StatusBox member={selection.member} busy={busy} onChange={changeStatus} onDelete={remove} />
             )}

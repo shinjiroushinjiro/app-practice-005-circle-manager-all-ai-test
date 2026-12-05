@@ -65,6 +65,27 @@ public class FeeRepository {
 		return jdbc.sql("SELECT count(*) FROM members WHERE id = :id").param("id", memberId).query(Long.class).single() > 0;
 	}
 
+	/** メンバーごとの支払いの履歴（F-5）。新しい月から */
+	public List<MemberPayment> paymentsOfMember(long memberId) {
+		return jdbc.sql("""
+				SELECT id, target_month, received_on, amount FROM fee_payments
+				WHERE member_id = :memberId ORDER BY target_month DESC
+				""")
+			.param("memberId", memberId)
+			.query((rs, n) -> new MemberPayment(rs.getLong("id"),
+					YearMonth.from(rs.getObject("target_month", LocalDate.class)),
+					rs.getObject("received_on", LocalDate.class), rs.getInt("amount")))
+			.list();
+	}
+
+	/** 支払いの記録を本当に消す（F-6）。番号と人の両方が合うときだけ。消した数（0 か 1）を返す */
+	public int deletePayment(long id, long memberId) {
+		return jdbc.sql("DELETE FROM fee_payments WHERE id = :id AND member_id = :memberId")
+			.param("id", id)
+			.param("memberId", memberId)
+			.update();
+	}
+
 	/** その月に、出席したか参加予定の活動（中止でない・欠席でない）の数。0 なら「集めない」月（D-24） */
 	public long countChargeable(long memberId, YearMonth month) {
 		return jdbc.sql("""
@@ -128,6 +149,10 @@ public class FeeRepository {
 			.query((rs, n) -> new PaymentRow(rs.getLong("member_id"), new FeeMonth.Payment(rs.getLong("id"),
 					rs.getObject("received_on", LocalDate.class), rs.getInt("amount"))))
 			.list();
+	}
+
+	/** 履歴の 1 行（F-5） */
+	public record MemberPayment(long id, YearMonth targetMonth, LocalDate receivedOn, int amount) {
 	}
 
 	public record MemberRow(long id, String name, MemberStatus status) {

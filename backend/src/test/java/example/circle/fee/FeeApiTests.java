@@ -222,6 +222,69 @@ class FeeApiTests {
 		assertThat(jdbc.sql("SELECT count(*) FROM fee_payments").query(Long.class).single()).isEqualTo(1);
 	}
 
+	// ---- 支払いの履歴と取り消し（F-5・F-6） ----
+
+	@Test
+	void 履歴はその人の支払いを新しい月から並べる_F5() {
+		long a = member("架空 一郎", today.minusYears(1));
+		long other = member("架空 二郎", today.minusYears(1));
+		YearMonth thisMonth = YearMonth.from(today);
+		YearMonth last = thisMonth.minusMonths(1);
+		activityId(last.atDay(1));
+		activityId(today);
+		assertThat(record(a, last, today, 0)).hasStatus(201);
+		assertThat(record(a, thisMonth, today, 0)).hasStatus(201);
+		assertThat(record(other, thisMonth, today, 0)).hasStatus(201);
+
+		MvcTestResult r = mvc.get().uri("/api/fees/payments?memberId=" + a).exchange();
+		assertThat(r).hasStatus(200);
+		JsonNode list = body(r);
+		assertThat(list.size()).isEqualTo(2);
+		assertThat(list.get(0).get("targetMonth").asString()).isEqualTo(thisMonth.toString());
+		assertThat(list.get(1).get("targetMonth").asString()).isEqualTo(last.toString());
+		assertThat(list.get(0).get("amount").asInt()).isEqualTo(3000);
+		assertThat(list.get(0).get("receivedOn").asString()).isEqualTo(today.toString());
+
+		assertThat(mvc.get().uri("/api/fees/payments?memberId=" + (a + 999)).exchange()).hasStatus(404);
+		assertThat(mvc.get().uri("/api/fees/payments").exchange()).hasStatus(400);
+	}
+
+	@Test
+	void 取り消すと未払いに戻り_2回目は見つからない_F6() {
+		long a = member("架空 一郎", today.minusYears(1));
+		LocalDate past = today.minusDays(3);
+		activityId(past);
+		YearMonth ym = YearMonth.from(past);
+		assertThat(record(a, ym, today, 0)).hasStatus(201);
+		long paymentId = body(mvc.get().uri("/api/fees/payments?memberId=" + a).exchange()).get(0).get("id").asLong();
+
+		// 人が違えば消さない（番号の打ち間違いで、別の人の記録を消さない）・人が無ければ断る
+		assertThat(mvc.delete().uri("/api/fees/payments/" + paymentId + "?memberId=" + (a + 999)).exchange())
+			.hasStatus(404);
+		assertThat(mvc.delete().uri("/api/fees/payments/" + paymentId).exchange()).hasStatus(400);
+		assertThat(fee(month(ym), a)).isEqualTo("PAID");
+
+		assertThat(deletePayment(paymentId, a)).hasStatus(204);
+		assertThat(fee(month(ym), a)).isEqualTo("UNPAID");
+		MvcTestResult again = deletePayment(paymentId, a);
+		assertThat(again).hasStatus(404);
+		assertThat(again).bodyJson().extractingPath("$.code").isEqualTo("NOT_FOUND");
+		// 取り消した後は、記録し直せる
+		assertThat(record(a, ym, today, 0)).hasStatus(201);
+	}
+
+	@Test
+	void 支払いを全部取り消せば_記録の無い人として消せる() {
+		long a = member("架空 一郎", today.plusDays(1)); // 先の活動だけの人（過去の出欠を持たない）
+		activityId(today.plusDays(1));
+		YearMonth ym = YearMonth.from(today.plusDays(1));
+		assertThat(record(a, ym, today, 0)).hasStatus(201);
+		long paymentId = body(mvc.get().uri("/api/fees/payments?memberId=" + a).exchange()).get(0).get("id").asLong();
+		assertThat(deletePayment(paymentId, a)).hasStatus(204);
+		int version = body(mvc.get().uri("/api/members/" + a).exchange()).get("version").asInt();
+		assertThat(mvc.delete().uri("/api/members/" + a + "?version=" + version).exchange()).hasStatus(204);
+	}
+
 	// ---- 月会費の設定（D-4） ----
 
 	@Test
@@ -254,6 +317,10 @@ class FeeApiTests {
 	private MvcTestResult record(long memberId, YearMonth month, LocalDate receivedOn, int feeVersion) {
 		return post("/api/fees/payments", Map.of("memberId", memberId, "targetMonth", month.toString(), "receivedOn",
 				receivedOn.toString(), "feeVersion", feeVersion));
+	}
+
+	private MvcTestResult deletePayment(long paymentId, long memberId) {
+		return mvc.delete().uri("/api/fees/payments/" + paymentId + "?memberId=" + memberId).exchange();
 	}
 
 	private JsonNode month(YearMonth month) {

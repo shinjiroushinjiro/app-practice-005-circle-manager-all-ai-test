@@ -124,6 +124,142 @@ test('通信が切れたら知らせ、受け取りの欄は残る', async ({ pa
   await expect(row(page, '架空 出田').getByLabel('受け取った日')).toBeVisible();
 });
 
+// ---- 会費の後半（F-4〜F-6、#40） ----
+
+const attendance = (page: Page) => page.getByRole('region', { name: '活動の詳細' });
+const history = (page: Page) => page.getByRole('region', { name: '会費の支払い' });
+
+test('活動の出欠の表で、その場で会費を受け取れる（受け取った日の初めの値は活動の日）', async ({ page, request }) => {
+  const lm = lastMonth();
+  await addMemberByApi(request, '架空 出田', dayFromToday(-90));
+  await addActivityByApi(request, '架空の読書会', lm.day10);
+  await page.goto('/');
+  // 先の活動が無いので、開いた時は今月。先月へ移ってから選ぶ
+  await expect(page.getByRole('region', { name: '活動の一覧' })).toContainText('この月の活動はありません');
+  await page.getByRole('region', { name: '活動の一覧' }).getByRole('button', { name: '前の月' }).click();
+  await page.getByRole('region', { name: '活動の一覧' }).getByRole('button', { name: /架空の読書会/ }).click();
+
+  const r = attendance(page).getByRole('row', { name: /架空 出田/ });
+  await expect(r).toContainText('未払い');
+  await r.getByRole('button', { name: '架空 出田 さんの会費を受け取る' }).click();
+  await expect(r.getByLabel('受け取った日')).toHaveValue(lm.day10);
+  await r.getByRole('button', { name: '3,000 円 を記録する' }).click();
+  await expect(r).toContainText(`払い済み （${lm.day10.replaceAll('-', '/')}）`);
+  await page.screenshot({ path: 'test-results/fees-activity.png', fullPage: true });
+
+  // 会費のタブにも出る
+  await page.getByRole('tab', { name: '会費' }).click();
+  await area(page).getByRole('button', { name: '前の月' }).click();
+  await expect(row(page, '架空 出田')).toContainText('払い済み');
+});
+
+/** 今日の活動を開く（今月の 1 日より後なら、今月の過ぎた日の活動も作れる） */
+async function openTodayActivity(page: Page) {
+  await page.goto('/');
+  // 開いた時は、次の活動（今日）が選ばれている（H-1）
+  await expect(attendance(page).getByRole('heading', { level: 2 })).toContainText('架空の今日の会');
+}
+
+test('受け取りの途中の人が休止で表から外れたら、受け取りの欄を閉じ、ほかの人の受け取りを押せる', async ({ page, request }) => {
+  test.skip(dayFromToday(0).endsWith('-01'), '今月の過ぎた日が無い（1 日）');
+  const a = await addMemberByApi(request, '架空 休田', dayFromToday(-90));
+  await addMemberByApi(request, '架空 残田', dayFromToday(-90));
+  await addActivityByApi(request, '架空の前の会', `${dayFromToday(0).slice(0, 7)}-01`); // 今月の過ぎた日 → 休田さんは未払い
+  await addActivityByApi(request, '架空の今日の会', dayFromToday(0));
+  await openTodayActivity(page);
+  await attendance(page).getByRole('button', { name: '架空 休田 さんの会費を受け取る' }).click();
+
+  // メンバーのタブで休止にした（ここでは API で）→ 今日の活動の対象から外れる（A-6）
+  await page.getByRole('tab', { name: 'メンバー' }).click();
+  const m = (await (await request.get(`/api/members/${a}`)).json()) as { version: number };
+  expect((await request.put(`/api/members/${a}/status`, { data: { status: 'PAUSED', version: m.version } })).status()).toBe(200);
+  await page.getByRole('tab', { name: '活動' }).click();
+
+  await expect(attendance(page).getByRole('row', { name: /架空 休田/ })).toHaveCount(0);
+  await expect(attendance(page).getByRole('button', { name: '架空 残田 さんの会費を受け取る' })).toBeEnabled();
+});
+
+test('会費の断りで「出欠と会費を読み直す」を押しても、活動の書きかけは残る', async ({ page, request }) => {
+  await addMemberByApi(request, '架空 出田', dayFromToday(-90));
+  await addActivityByApi(request, '架空の今日の会', dayFromToday(0));
+  await openTodayActivity(page);
+  await attendance(page).getByLabel(/題名/).fill('架空の今日の会（書きかけ）');
+  await attendance(page).getByRole('button', { name: '架空 出田 さんの会費を受け取る' }).click();
+
+  // 別のタブで月会費を変えた（ここでは API で）
+  expect((await request.put('/api/fees/settings', { data: { monthlyFee: 4000, version: 0 } })).status()).toBe(200);
+  await attendance(page).getByRole('button', { name: '3,000 円 を記録する' }).click();
+  await expect(attendance(page).getByRole('alert')).toContainText('今は 4,000 円');
+  await attendance(page).getByRole('button', { name: '出欠と会費を読み直す' }).click();
+
+  await expect(attendance(page).getByLabel(/題名/)).toHaveValue('架空の今日の会（書きかけ）');
+  await attendance(page).getByRole('button', { name: '架空 出田 さんの会費を受け取る' }).click();
+  await attendance(page).getByRole('button', { name: '4,000 円 を記録する' }).click();
+  await expect(attendance(page).getByRole('row', { name: /架空 出田/ })).toContainText('払い済み');
+});
+
+test('会費が読めなかったら知らせ、もう一度読み込める', async ({ page, request }) => {
+  await addMemberByApi(request, '架空 出田', dayFromToday(-90));
+  await addActivityByApi(request, '架空の今日の会', dayFromToday(0));
+  await page.route('**/api/fees?month=*', (route) => route.abort('connectionrefused'));
+  await openTodayActivity(page);
+  await expect(attendance(page).getByRole('alert')).toContainText('会費を読み込めませんでした');
+  await page.unroute('**/api/fees?month=*');
+  await attendance(page).getByRole('button', { name: 'もう一度読み込む' }).click();
+  await expect(attendance(page).getByRole('row', { name: /架空 出田/ })).toContainText('まだ');
+});
+
+test('メンバーの画面で支払いの履歴を見て、確認のうえ取り消すと未払いに戻る', async ({ page, request }) => {
+  const { present, lm } = await openLastMonth(page, request);
+  const res = await request.post('/api/fees/payments', {
+    data: { memberId: present, targetMonth: lm.month, receivedOn: dayFromToday(0), feeVersion: 0 },
+  });
+  expect(res.status()).toBe(201);
+
+  await page.getByRole('tab', { name: 'メンバー' }).click();
+  await page.getByRole('region', { name: 'メンバーの一覧' }).getByRole('button', { name: /架空 出田/ }).click();
+  const label = lm.label.replace('の会費', '');
+  await expect(history(page)).toContainText(label);
+  await expect(history(page)).toContainText('3,000 円');
+
+  // 確認で「キャンセル」なら消えない
+  page.once('dialog', (d) => void d.dismiss());
+  await history(page).getByRole('button', { name: `${label}の記録を取り消す` }).click();
+  await expect(history(page)).toContainText('3,000 円');
+
+  page.once('dialog', (d) => {
+    expect(d.message()).toContain('元に戻せません');
+    void d.accept();
+  });
+  await history(page).getByRole('button', { name: `${label}の記録を取り消す` }).click();
+  await expect(history(page).getByRole('status')).toContainText('消しました');
+  await expect(history(page)).toContainText('支払いの記録はありません');
+
+  await page.getByRole('tab', { name: '会費' }).click();
+  await expect(row(page, '架空 出田')).toContainText('未払い');
+});
+
+test('他の画面で先に取り消されていたら知らせ、履歴を読み直す', async ({ page, request }) => {
+  const { present, lm } = await openLastMonth(page, request);
+  const res = await request.post('/api/fees/payments', {
+    data: { memberId: present, targetMonth: lm.month, receivedOn: dayFromToday(0), feeVersion: 0 },
+  });
+  expect(res.status()).toBe(201);
+  await page.getByRole('tab', { name: 'メンバー' }).click();
+  await page.getByRole('region', { name: 'メンバーの一覧' }).getByRole('button', { name: /架空 出田/ }).click();
+  const label = lm.label.replace('の会費', '');
+  await expect(history(page)).toContainText(label);
+
+  // 別のタブで先に取り消した（ここでは API で）
+  const list = (await (await request.get(`/api/fees/payments?memberId=${present}`)).json()) as { id: number }[];
+  expect((await request.delete(`/api/fees/payments/${list[0]!.id}?memberId=${present}`)).status()).toBe(204);
+
+  page.once('dialog', (d) => void d.accept());
+  await history(page).getByRole('button', { name: `${label}の記録を取り消す` }).click();
+  await expect(history(page).getByRole('alert')).toContainText('見つかりません');
+  await expect(history(page)).toContainText('支払いの記録はありません');
+});
+
 test('活動のタブで欠席にしてから戻ると、未払いが消える', async ({ page, request }) => {
   const { present } = await openLastMonth(page, request);
   await expect(row(page, '架空 出田')).toContainText('未払い');
