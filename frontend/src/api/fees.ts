@@ -49,9 +49,9 @@ export function listPayments(memberId: number): Promise<MemberPayment[]> {
   return request<MemberPayment[]>('GET', `${BASE}/payments?memberId=${memberId}`);
 }
 
-/** 支払いの取り消し（F-6。本当に消す） */
-export function deletePayment(id: number): Promise<void> {
-  return request<void>('DELETE', `${BASE}/payments/${id}`);
+/** 支払いの取り消し（F-6。本当に消す）。人も送り、別の人の記録を消さないようにする */
+export function deletePayment(id: number, memberId: number): Promise<void> {
+  return request<void>('DELETE', `${BASE}/payments/${id}?memberId=${memberId}`);
 }
 
 export function updateFeeSettings(monthlyFee: number, version: number): Promise<FeeSettings> {

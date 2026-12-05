@@ -132,10 +132,11 @@ public class FeeService {
 	/**
 	 * 間違えた支払いの記録を、本当に消す（F-6・4.3）。確認は画面で出す。
 	 * 支払いは直さないので版の番号は持たない。2 つの画面で消したら、後の方は「見つからない」になる。
+	 * 画面が見ている人（memberId）も合わせて確かめ、番号の打ち間違いで別の人の記録を消さない（レビューの指摘）。
 	 */
 	@Transactional
-	public void deletePayment(long id) {
-		if (repository.deletePayment(id) == 0) {
+	public void deletePayment(long id, long memberId) {
+		if (repository.deletePayment(id, memberId) == 0) {
 			throw ApiException.notFound("支払いの記録");
 		}
 	}

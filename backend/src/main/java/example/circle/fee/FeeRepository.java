@@ -78,9 +78,12 @@ public class FeeRepository {
 			.list();
 	}
 
-	/** 支払いの記録を本当に消す（F-6）。消した数（0 か 1）を返す */
-	public int deletePayment(long id) {
-		return jdbc.sql("DELETE FROM fee_payments WHERE id = :id").param("id", id).update();
+	/** 支払いの記録を本当に消す（F-6）。番号と人の両方が合うときだけ。消した数（0 か 1）を返す */
+	public int deletePayment(long id, long memberId) {
+		return jdbc.sql("DELETE FROM fee_payments WHERE id = :id AND member_id = :memberId")
+			.param("id", id)
+			.param("memberId", memberId)
+			.update();
 	}
 
 	/** その月に、出席したか参加予定の活動（中止でない・欠席でない）の数。0 なら「集めない」月（D-24） */

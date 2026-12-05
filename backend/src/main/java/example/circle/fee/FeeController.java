@@ -22,7 +22,7 @@ import jakarta.validation.Valid;
  * GET  /api/fees?month=2026-12 … 会費の月の表と未払い（F-3）
  * POST /api/fees/payments       … 支払いの記録（F-1・F-2）
  * GET  /api/fees/payments?memberId=1 … 支払いの履歴（F-5）
- * DELETE /api/fees/payments/{id} … 支払いの取り消し（F-6）
+ * DELETE /api/fees/payments/{id}?memberId=1 … 支払いの取り消し（F-6）
  * GET・PUT /api/fees/settings   … 月会費の額（D-4）
  */
 @RestController
@@ -54,11 +54,11 @@ public class FeeController {
 		return service.history(memberId);
 	}
 
-	/** 支払いの取り消し（F-6）: DELETE /api/fees/payments/{id} */
+	/** 支払いの取り消し（F-6）: DELETE /api/fees/payments/{id}?memberId=1 */
 	@DeleteMapping("/payments/{id}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
-	public void deletePayment(@PathVariable long id) {
-		service.deletePayment(id);
+	public void deletePayment(@PathVariable long id, @RequestParam long memberId) {
+		service.deletePayment(id, memberId);
 	}
 
 	@GetMapping("/settings")

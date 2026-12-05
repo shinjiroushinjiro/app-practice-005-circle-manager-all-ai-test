@@ -28,7 +28,8 @@ import { AttendanceFee } from './AttendanceFee';
 import { CONTENT_MAX, TITLE_MAX, normalizeActivity, validateActivity, type ActivityFieldErrors } from './validate';
 
 type Selection = { mode: 'none' } | { mode: 'new' } | { mode: 'edit'; detail: ActivityDetail };
-type Bar = { message: string; action?: 'reloadDetail' | 'reloadList' };
+/** reloadFees: 会費だけを読み直す（会費の断りのとき。活動の欄の書きかけを消さない） */
+type Bar = { message: string; action?: 'reloadDetail' | 'reloadList' | 'reloadFees' };
 
 const CATEGORIES = Object.keys(CATEGORY_LABEL) as ActivityCategory[];
 const FORM_FIELDS: string[] = ['heldOn', 'startTime', 'endTime', 'category', 'title', 'content'];
@@ -73,6 +74,8 @@ export function ActivitiesPage({ active }: { active: boolean }) {
   // 選んだ活動の月の会費（F-4）。出欠の表の横に出す
   const [fees, setFees] = useState<FeeMonth | null>(null);
   const [paying, setPaying] = useState<Paying | null>(null);
+  const [feesError, setFeesError] = useState<string | null>(null);
+  const [feeReload, setFeeReload] = useState(0); // 増やすと、会費だけを読み直す（活動の欄の書きかけは残す）
 
   const dirty = selection.mode !== 'none' && !sameForm(form, base.form);
 
@@ -87,21 +90,28 @@ export function ActivitiesPage({ active }: { active: boolean }) {
     feeActivityId.current = id;
     if (!shownDetail) {
       setFees(null);
+      setFeesError(null);
       return;
     }
     const month = monthOf(shownDetail.activity.heldOn);
+    const inTable = new Set(shownDetail.attendances.map((t) => t.memberId));
     void getFeeMonth(month).then(
       (fresh) => {
         if (seq !== feeSeq.current) return;
         setFees(fresh);
-        setPaying((p) => (p && canPay(fresh, p.memberId) ? p : null)); // 他で記録済みになった人の欄は閉じる
+        setFeesError(null);
+        // 他で記録済みになった人・この活動の対象から外れた人（休止など）の欄は閉じる。開いたままだと、ほかの「受け取る」も押せなくなる
+        setPaying((p) => (p && inTable.has(p.memberId) && canPay(fresh, p.memberId) ? p : null));
       },
-      () => {
-        // 会費が読めなくても、出欠は使えるようにする（マスは「…」のまま）
-        if (seq === feeSeq.current) setFees(null);
+      (e: unknown) => {
+        // 会費が読めなくても、出欠は使えるようにする。理由と「もう一度読み込む」を出す
+        if (seq !== feeSeq.current) return;
+        setFees(null);
+        setPaying(null);
+        setFeesError(e instanceof ApiFailure ? e.message : NETWORK_MESSAGE);
       },
     );
-  }, [shownDetail]);
+  }, [shownDetail, feeReload]);
 
   // 待っている間に変わる値は、最新を ref で読む
   const formRef = useRef(form);
@@ -325,7 +335,13 @@ export function ActivitiesPage({ active }: { active: boolean }) {
           setPaying((p) => p && { ...p, error: e.fieldErrors.receivedOn ?? null });
           return;
         }
-        throw e; // ほかの断り（もう記録されている・古い月会費など）は帯に出し、「読み直す」で会費も読み直す
+        if (e instanceof ApiFailure && (e.kind === 'stale' || e.kind === 'rule' || e.kind === 'notFound')) {
+          // もう記録されている・古い月会費・集めない月・メンバーが消された: 出欠と会費だけを読み直せば正しくなる
+          // （活動の読み直しや一覧の読み直しにすると、活動の書きかけが消えたり、活動の選択が外れたりする。レビューの指摘）
+          setBar({ message: e.message, action: 'reloadFees' });
+          return;
+        }
+        throw e; // 通信切れなどは、ほかの操作と同じ帯に出す
       }
     });
   }
@@ -345,6 +361,14 @@ export function ActivitiesPage({ active }: { active: boolean }) {
 
   function onBarAction() {
     if (!bar?.action) return;
+    if (bar.action === 'reloadFees' && selection.mode === 'edit') {
+      // 出欠の表と会費を読み直す。活動の欄の書きかけは残す（applyDetail）
+      const id = selection.detail.activity.id;
+      setBar(null);
+      setPaying(null);
+      void refreshDetail(id);
+      return;
+    }
     if (bar.action === 'reloadList' || selection.mode !== 'edit') {
       void run(async () => {
         select({ mode: 'none' });
@@ -408,7 +432,15 @@ export function ActivitiesPage({ active }: { active: boolean }) {
         {bar && (
           <FailureBar
             message={bar.action === 'reloadDetail' && dirty ? `${bar.message}（読み直すと、この画面で書いた内容は消えます）` : bar.message}
-            actionLabel={bar.action === 'reloadDetail' ? '読み直す' : bar.action === 'reloadList' ? '一覧を読み直す' : undefined}
+            actionLabel={
+              bar.action === 'reloadDetail'
+                ? '読み直す'
+                : bar.action === 'reloadList'
+                  ? '一覧を読み直す'
+                  : bar.action === 'reloadFees'
+                    ? '出欠と会費を読み直す'
+                    : undefined
+            }
             onAction={onBarAction}
             disabled={busy}
           />
@@ -459,6 +491,8 @@ export function ActivitiesPage({ active }: { active: boolean }) {
                   busy={busy}
                   onToggle={toggleAbsent}
                   fees={fees}
+                  feesError={feesError}
+                  onRetryFees={() => setFeeReload((n) => n + 1)}
                   paying={paying}
                   onStartPaying={(memberId) => startPaying(selection.detail.activity, memberId)}
                   onChangeDate={(receivedOn) => setPaying((p) => p && { ...p, receivedOn, error: null })}
@@ -620,6 +654,8 @@ type TableProps = {
   busy: boolean;
   onToggle: (a: Activity, memberId: number, absent: boolean) => void;
   fees: FeeMonth | null;
+  feesError: string | null;
+  onRetryFees: () => void;
   paying: Paying | null;
   onStartPaying: (memberId: number) => void;
   onChangeDate: (receivedOn: string) => void;
@@ -638,6 +674,14 @@ function AttendanceTable(props: TableProps) {
         出欠: 出席予定 {a.attendingCount} 人／欠席 {a.absentCount} 人（対象 {a.targetCount} 人）
       </h3>
       {a.cancelled && <div className="note">中止の活動は、出欠を変えられません（中止を外せば変えられます）。</div>}
+      {props.feesError && (
+        <div className="err" role="alert">
+          会費を読み込めませんでした: {props.feesError}{' '}
+          <button type="button" className="btn" onClick={props.onRetryFees}>
+            もう一度読み込む
+          </button>
+        </div>
+      )}
       {detail.attendances.length === 0 ? (
         <p className="gray">対象者がいません（作った時に、在籍のメンバーがいませんでした）。</p>
       ) : (

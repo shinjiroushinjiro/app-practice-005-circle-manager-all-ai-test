@@ -44,7 +44,7 @@ export function PaymentHistoryBox({ member, refreshKey }: Props) {
     setBusy(true);
     setMessage(null);
     try {
-      await deletePayment(p.id);
+      await deletePayment(p.id, member.id);
       setMessage({ text: `${formatMonth(p.targetMonth)}の記録を消しました`, error: false });
     } catch (e) {
       // 他の画面で先に消されていたら「見つからない」。どちらでも、読み直して今の履歴を見せる

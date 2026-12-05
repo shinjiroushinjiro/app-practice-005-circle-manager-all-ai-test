@@ -258,9 +258,15 @@ class FeeApiTests {
 		assertThat(record(a, ym, today, 0)).hasStatus(201);
 		long paymentId = body(mvc.get().uri("/api/fees/payments?memberId=" + a).exchange()).get(0).get("id").asLong();
 
-		assertThat(mvc.delete().uri("/api/fees/payments/" + paymentId).exchange()).hasStatus(204);
+		// 人が違えば消さない（番号の打ち間違いで、別の人の記録を消さない）・人が無ければ断る
+		assertThat(mvc.delete().uri("/api/fees/payments/" + paymentId + "?memberId=" + (a + 999)).exchange())
+			.hasStatus(404);
+		assertThat(mvc.delete().uri("/api/fees/payments/" + paymentId).exchange()).hasStatus(400);
+		assertThat(fee(month(ym), a)).isEqualTo("PAID");
+
+		assertThat(deletePayment(paymentId, a)).hasStatus(204);
 		assertThat(fee(month(ym), a)).isEqualTo("UNPAID");
-		MvcTestResult again = mvc.delete().uri("/api/fees/payments/" + paymentId).exchange();
+		MvcTestResult again = deletePayment(paymentId, a);
 		assertThat(again).hasStatus(404);
 		assertThat(again).bodyJson().extractingPath("$.code").isEqualTo("NOT_FOUND");
 		// 取り消した後は、記録し直せる
@@ -274,7 +280,7 @@ class FeeApiTests {
 		YearMonth ym = YearMonth.from(today.plusDays(1));
 		assertThat(record(a, ym, today, 0)).hasStatus(201);
 		long paymentId = body(mvc.get().uri("/api/fees/payments?memberId=" + a).exchange()).get(0).get("id").asLong();
-		assertThat(mvc.delete().uri("/api/fees/payments/" + paymentId).exchange()).hasStatus(204);
+		assertThat(deletePayment(paymentId, a)).hasStatus(204);
 		int version = body(mvc.get().uri("/api/members/" + a).exchange()).get("version").asInt();
 		assertThat(mvc.delete().uri("/api/members/" + a + "?version=" + version).exchange()).hasStatus(204);
 	}
@@ -311,6 +317,10 @@ class FeeApiTests {
 	private MvcTestResult record(long memberId, YearMonth month, LocalDate receivedOn, int feeVersion) {
 		return post("/api/fees/payments", Map.of("memberId", memberId, "targetMonth", month.toString(), "receivedOn",
 				receivedOn.toString(), "feeVersion", feeVersion));
+	}
+
+	private MvcTestResult deletePayment(long paymentId, long memberId) {
+		return mvc.delete().uri("/api/fees/payments/" + paymentId + "?memberId=" + memberId).exchange();
 	}
 
 	private JsonNode month(YearMonth month) {
