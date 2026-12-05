@@ -58,7 +58,7 @@
 - 別のポートで起動しない（`--port`、`PORT=` などで変えない）。
 - 競合したら、使っているプロセスを調べて（`Get-NetTCPConnection -LocalPort <ポート> -State Listen`）、このアプリのものなら止める。関係なさそうなら、止める前にユーザーに確認する。
 - API と DB は `127.0.0.1` だけで待ち受ける（Spring Boot は `server.address=127.0.0.1`）。起動して `netstat` で確かめる。
-- 使うポートが違うときは、`.claude/hooks/block-port-change.ps1` の番号も直す。
+- 使うポートが違うときは、`.claude/hooks/block-port-change.ps1` と、API の守り（`backend/.../common/LocalOnlyFilter.java` の `ORIGINS`）の番号も直す。
 
 ## 学習の進め方
 **このアプリ（005）での変更（2026-12-04 にユーザーと決めた）**: 下のうち、ユーザーが手を動かすもの（紙に描く・選んだ理由を書く・文字を書き換える・「どのファイルが変わったか」の質問）はしない。比べる材料と弱い点は、これまでどおり示す。

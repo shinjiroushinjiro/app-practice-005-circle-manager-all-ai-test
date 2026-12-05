@@ -24,8 +24,11 @@ import tools.jackson.databind.json.JsonMapper;
  * <li>宛先（Host）が 127.0.0.1 か localhost でなければ断る。悪いサイトが自分の名前を 127.0.0.1 にすり替える手口
  * （DNS リバインディング）では、宛先にその悪いサイトの名前が残るため。</li>
  * <li>書き込み（GET・HEAD・OPTIONS 以外）で、呼び出し元（Origin）が付いていれば、このアプリの画面か API でなければ断る。
- * 別のサイトのページから、勝手に保存・削除させないため。Origin が無い呼び出し（テスト・コマンド）は、ブラウザーからではないので通す。</li>
+ * 別のサイトのページから、勝手に保存・削除させないため。</li>
+ * <li>Origin が無い書き込みは、ブラウザーが付ける Sec-Fetch-Site も見て、別のサイト（cross-site・same-site）からなら断る
+ * （設定や拡張機能で Origin が消えても守るため。レビューの指摘）。どちらも無い呼び出し（テスト・コマンド）は、ブラウザーからではないので通す。</li>
  * </ul>
+ * ポートを変えるときは、ORIGINS も直す（CLAUDE.md のポートのルール）。
  * API は 127.0.0.1 だけで待ち受けるので（server.address）、この PC の外からはもともとつながらない。
  */
 @Component
@@ -40,6 +43,9 @@ public class LocalOnlyFilter extends OncePerRequestFilter {
 
 	private static final Set<String> READ_METHODS = Set.of("GET", "HEAD", "OPTIONS");
 
+	/** Sec-Fetch-Site の値のうち、別のサイトからの呼び出しを表すもの */
+	private static final Set<String> OTHER_SITES = Set.of("cross-site", "same-site");
+
 	private final JsonMapper json;
 
 	public LocalOnlyFilter(JsonMapper json) {
@@ -53,12 +59,21 @@ public class LocalOnlyFilter extends OncePerRequestFilter {
 			reject(response, "この宛先からの呼び出しは受け付けていません");
 			return;
 		}
-		String origin = request.getHeader("Origin");
-		if (origin != null && !READ_METHODS.contains(request.getMethod()) && !ORIGINS.contains(origin)) {
+		if (!READ_METHODS.contains(request.getMethod()) && fromOtherSite(request)) {
 			reject(response, "このアプリの画面以外からの保存は受け付けていません");
 			return;
 		}
 		chain.doFilter(request, response);
+	}
+
+	/** 書き込みの呼び出し元が、このアプリの画面・API 以外のサイトか */
+	private static boolean fromOtherSite(HttpServletRequest request) {
+		String origin = request.getHeader("Origin");
+		if (origin != null) {
+			return !ORIGINS.contains(origin);
+		}
+		String site = request.getHeader("Sec-Fetch-Site");
+		return site != null && OTHER_SITES.contains(site.toLowerCase(Locale.ROOT));
 	}
 
 	private void reject(HttpServletResponse response, String message) throws IOException {

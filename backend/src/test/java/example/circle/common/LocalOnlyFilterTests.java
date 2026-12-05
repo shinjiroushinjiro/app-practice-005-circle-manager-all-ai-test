@@ -81,13 +81,26 @@ class LocalOnlyFilterTests {
 	}
 
 	@Test
-	void 別のサイトからの削除も断る() {
+	void 別のサイトからの削除も断り_本当にいる人が残る() {
+		assertThat(post("127.0.0.1:5173", "http://127.0.0.1:5173")).hasStatus(201);
+		long id = jdbc.sql("SELECT id FROM members").query(Long.class).single();
 		MvcTestResult r = mvc.delete()
-			.uri("/api/members/1?version=0")
+			.uri("/api/members/" + id + "?version=0")
 			.header("Host", "127.0.0.1:8080")
 			.header("Origin", "https://evil.example")
 			.exchange();
 		assertThat(r).hasStatus(403);
+		assertThat(members()).isEqualTo(1);
+	}
+
+	@Test
+	void 呼び出し元が消えていても_ブラウザーが別のサイトと言えば断る() {
+		// 設定や拡張機能で Origin が消えても、Sec-Fetch-Site で守る（レビューの指摘）
+		assertThat(postWithSite("cross-site")).hasStatus(403);
+		assertThat(postWithSite("same-site")).hasStatus(403); // 同じ PC の別のポートのアプリなど
+		assertThat(members()).isZero();
+		assertThat(postWithSite("same-origin")).hasStatus(201);
+		assertThat(postWithSite("none")).hasStatus(201); // アドレス欄やブックマークから（自分の操作）
 	}
 
 	@Test
@@ -110,6 +123,16 @@ class LocalOnlyFilterTests {
 			req = req.header("Origin", origin);
 		}
 		return req.exchange();
+	}
+
+	private MvcTestResult postWithSite(String site) {
+		return mvc.post()
+			.uri("/api/members")
+			.header("Host", "127.0.0.1:8080")
+			.header("Sec-Fetch-Site", site)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(BODY)
+			.exchange();
 	}
 
 	private long members() {
