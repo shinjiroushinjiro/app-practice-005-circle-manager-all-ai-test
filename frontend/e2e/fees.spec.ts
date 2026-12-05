@@ -1,0 +1,123 @@
+// 月会費（F-1〜F-3・D-4・D-6）を、本物の画面 → API → テスト専用の DB の道で確かめる（#38）。
+// 先月の活動を使う（先月の日はいつも過ぎているので、今日の日付に左右されない）。名前はすべて架空。
+import { addActivityByApi, addMemberByApi, dayFromToday, expect, resetDb, test } from './fixtures';
+import type { APIRequestContext, Page } from '@playwright/test';
+
+const area = (page: Page) => page.getByRole('region', { name: '会費' });
+const row = (page: Page, name: string) => area(page).getByRole('row', { name: new RegExp(name) });
+
+/** 先月（2026-11 の形）と、その 10 日 */
+function lastMonth(): { month: string; day10: string; label: string } {
+  const [y, m] = dayFromToday(0).split('-').map(Number) as [number, number];
+  const d = new Date(Date.UTC(y, m - 2, 10));
+  const month = d.toISOString().slice(0, 7);
+  return { month, day10: `${month}-10`, label: `${d.getUTCFullYear()} 年 ${d.getUTCMonth() + 1} 月の会費` };
+}
+
+async function markAbsent(request: APIRequestContext, activityId: number, memberId: number) {
+  const res = await request.put(`/api/activities/${activityId}/attendances/${memberId}`, { data: { absent: true } });
+  expect(res.status()).toBe(200);
+}
+
+/** 先月の活動に、出席した人（出田）と欠席した人（欠野）がいる状態で、先月の会費を開く */
+async function openLastMonth(page: Page, request: APIRequestContext) {
+  const lm = lastMonth();
+  const present = await addMemberByApi(request, '架空 出田', dayFromToday(-90));
+  const absent = await addMemberByApi(request, '架空 欠野', dayFromToday(-90));
+  const act = await addActivityByApi(request, '架空の読書会', lm.day10);
+  await markAbsent(request, act, absent);
+  await page.goto('/');
+  await page.getByRole('tab', { name: '会費' }).click();
+  await area(page).getByRole('button', { name: '前の月' }).click();
+  await expect(area(page).getByRole('heading', { name: lm.label })).toBeVisible();
+  return { present, absent, lm };
+}
+
+test.beforeEach(async ({ request }) => {
+  await resetDb(request);
+});
+
+test('出席して払っていない人を未払いに出し、受け取りを記録すると払い済みになる', async ({ page, request }) => {
+  await openLastMonth(page, request);
+
+  await expect(area(page)).toContainText('未払い 1 人（架空 出田）');
+  await expect(row(page, '架空 出田')).toContainText('未払い');
+  await expect(row(page, '架空 欠野')).toContainText('集めない');
+  await page.screenshot({ path: 'test-results/fees-unpaid.png', fullPage: true });
+
+  await row(page, '架空 出田').getByRole('button', { name: '架空 出田 さんの会費を受け取る' }).click();
+  await expect(row(page, '架空 出田').getByLabel('受け取った日')).toHaveValue(dayFromToday(0));
+  await row(page, '架空 出田').getByRole('button', { name: '3,000 円 を記録する' }).click();
+
+  await expect(area(page).getByRole('status')).toContainText('架空 出田 さん');
+  await expect(row(page, '架空 出田')).toContainText(`払い済み （${dayFromToday(0).replaceAll('-', '/')} 受け取り・3,000 円）`);
+  await expect(area(page)).toContainText('未払い 0 人');
+  await expect(area(page)).toContainText('受け取り 1 人 ＝ 3,000 円');
+});
+
+test('先の日付では記録できない（画面で止める）', async ({ page, request }) => {
+  await openLastMonth(page, request);
+  await row(page, '架空 出田').getByRole('button', { name: /受け取る/ }).click();
+  await row(page, '架空 出田').getByLabel('受け取った日').fill(dayFromToday(1));
+  await row(page, '架空 出田').getByRole('button', { name: /を記録する/ }).click();
+  await expect(row(page, '架空 出田')).toContainText('先の日付は入れられません');
+});
+
+test('他の画面で先に記録されていたら断り、読み直すと払い済みになる', async ({ page, request }) => {
+  const { present, lm } = await openLastMonth(page, request);
+  await row(page, '架空 出田').getByRole('button', { name: /受け取る/ }).click();
+
+  // 別のタブで、同じ人・同じ月を先に記録した（ここでは API で）
+  const res = await request.post('/api/fees/payments', {
+    data: { memberId: present, targetMonth: lm.month, receivedOn: dayFromToday(0), feeVersion: 0 },
+  });
+  expect(res.status()).toBe(201);
+
+  await row(page, '架空 出田').getByRole('button', { name: /を記録する/ }).click();
+  await expect(area(page).getByRole('alert')).toContainText('もう記録されています');
+  await area(page).getByRole('button', { name: '読み直す' }).click();
+  await expect(row(page, '架空 出田')).toContainText('払い済み');
+  await expect(area(page).getByRole('alert')).toHaveCount(0);
+});
+
+test('月会費を変えると、これからの記録から効く。古い画面の金額のままでは記録できない', async ({ page, request }) => {
+  await openLastMonth(page, request);
+
+  // 画面で 3,500 円に変える（確認を出す）
+  await area(page).getByRole('button', { name: '変える' }).click();
+  await area(page).getByLabel('月会費（円）').fill('3,500');
+  page.once('dialog', (d) => void d.accept());
+  await area(page).getByRole('button', { name: '保存' }).click();
+  await expect(area(page)).toContainText('月会費: 3,500 円');
+
+  // 別のタブで 4,000 円に変えた（ここでは API で）
+  const res = await request.put('/api/fees/settings', { data: { monthlyFee: 4000, version: 1 } });
+  expect(res.status()).toBe(200);
+
+  await row(page, '架空 出田').getByRole('button', { name: /受け取る/ }).click();
+  await row(page, '架空 出田').getByRole('button', { name: '3,500 円 を記録する' }).click();
+  await expect(area(page).getByRole('alert')).toContainText('今は 4,000 円');
+  await area(page).getByRole('button', { name: '読み直す' }).click();
+  await expect(area(page)).toContainText('月会費: 4,000 円');
+  await expect(row(page, '架空 出田')).toContainText('未払い');
+});
+
+test('通信が切れたら知らせ、受け取りの欄は残る', async ({ page, request }) => {
+  await openLastMonth(page, request);
+  await row(page, '架空 出田').getByRole('button', { name: /受け取る/ }).click();
+  await page.route('**/api/fees/payments', (route) => route.abort('connectionrefused'));
+  await row(page, '架空 出田').getByRole('button', { name: /を記録する/ }).click();
+  await expect(area(page).getByRole('alert')).toContainText('サーバーにつながりませんでした');
+  await expect(row(page, '架空 出田').getByLabel('受け取った日')).toBeVisible();
+});
+
+test('活動のタブで欠席にしてから戻ると、未払いが消える', async ({ page, request }) => {
+  const { present } = await openLastMonth(page, request);
+  await expect(row(page, '架空 出田')).toContainText('未払い');
+  const acts = (await (await request.get(`/api/activities?month=${lastMonth().month}`)).json()) as { id: number }[];
+  await page.getByRole('tab', { name: '活動' }).click();
+  await markAbsent(request, acts[0]!.id, present);
+  await page.getByRole('tab', { name: '会費' }).click();
+  await expect(row(page, '架空 出田')).toContainText('集めない');
+  await expect(area(page)).toContainText('未払い 0 人');
+});
