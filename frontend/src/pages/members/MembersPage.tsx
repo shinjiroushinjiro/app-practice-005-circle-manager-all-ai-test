@@ -16,6 +16,8 @@ import {
 } from '../../api/members';
 import { FailureBar } from '../../components/FailureBar';
 import { formatDate, todayInTokyo } from '../../format';
+import { isLongAbsent, LONG_ABSENCE_DAYS } from './longAbsence';
+import { ParticipationBox } from './ParticipationBox';
 import { MEMO_MAX, NAME_MAX, normalizeMember, validateMember, type MemberFieldErrors } from './validate';
 
 type Selection = { mode: 'none' } | { mode: 'new' } | { mode: 'edit'; member: Member };
@@ -205,6 +207,9 @@ export function MembersPage() {
           <label style={{ display: 'inline', marginTop: 0 }}>
             <input type="checkbox" checked={includeLeft} onChange={(e) => setIncludeLeft(e.target.checked)} /> 退会した人も見せる
           </label>
+          <div className="note">
+            <span className="warn-cell">黄</span> = 在籍で {LONG_ABSENCE_DAYS} 日以上、出席していない人
+          </div>
         </div>
         <MemberList
           members={members}
@@ -258,6 +263,7 @@ export function MembersPage() {
               {done && !busy && <span className="ok" role="status">{done}</span>}
               {dirty && !busy && <span className="yellow">保存していない変更があります</span>}
             </div>
+            {selection.mode === 'edit' && <ParticipationBox key={selection.member.id} member={selection.member} />}
             {selection.mode === 'edit' && (
               <StatusBox member={selection.member} busy={busy} onChange={changeStatus} onDelete={remove} />
             )}
@@ -291,6 +297,7 @@ function MemberList({ members, listError, selectedId, onSelect, onRetry }: ListP
   }
   if (members === null) return <p className="gray" style={{ padding: 10 }}>読み込み中…</p>;
   if (members.length === 0) return <p className="gray" style={{ padding: 10 }}>まだいません</p>;
+  const today = todayInTokyo();
   return (
     <>
       <div className="row-head" aria-hidden="true">
@@ -309,7 +316,14 @@ function MemberList({ members, listError, selectedId, onSelect, onRetry }: ListP
             >
               <span className={m.status === 'LEFT' ? 'gray' : ''}>{m.name}</span>
               <span className={m.status === 'ACTIVE' ? '' : 'gray'}>{STATUS_LABEL[m.status]}</span>
-              <span className="gray">{formatDate(m.lastAttendedOn)}</span>
+              {isLongAbsent(m, today) ? (
+                <span className="warn-cell">
+                  {formatDate(m.lastAttendedOn)}
+                  <span className="sr-only">（{LONG_ABSENCE_DAYS} 日以上、出席していません）</span>
+                </span>
+              ) : (
+                <span className="gray">{formatDate(m.lastAttendedOn)}</span>
+              )}
             </button>
           </li>
         ))}

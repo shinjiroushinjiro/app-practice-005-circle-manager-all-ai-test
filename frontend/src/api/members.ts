@@ -16,7 +16,16 @@ export type Member = {
   status: MemberStatus;
   memo: string;
   version: number;
-  lastAttendedOn: string | null; // 最後に出席した日（「活動と出欠」の PR で入る）
+  lastAttendedOn: string | null; // 最後に出席した日（M-4・D-19）。まだ出席していなければ null
+};
+
+/** 1 年分の参加状況（A-8・D-19・D-20）。months は 1〜12 月の 12 件 */
+export type Participation = {
+  memberId: number;
+  year: number;
+  months: { month: number; attended: number; target: number }[];
+  attended: number;
+  target: number;
 };
 
 export type MemberInput = { name: string; joinedOn: string; memo: string };
@@ -30,6 +39,10 @@ export function listMembers(includeLeft: boolean): Promise<Member[]> {
 
 export function getMember(id: number): Promise<Member> {
   return request<Member>('GET', `${BASE}/${id}`);
+}
+
+export function getParticipation(id: number, year: number): Promise<Participation> {
+  return request<Participation>('GET', `${BASE}/${id}/participation?year=${year}`);
 }
 
 export function createMember(input: MemberInput): Promise<Member> {
