@@ -1,37 +1,53 @@
-// 会場のタブ（要件定義書 2.7 の R-1・R-2・R-6、D-39〜D-41。案 A: 左に月の予約の一覧、右にフォーム）。#68
-// 他団体の予約・利用不可日（R-3・R-4）と、警告・ずれ・空きの表（R-5・R-7・R-8）は、次の PR で足す。
-import { useEffect, useRef, useState } from 'react';
+// 会場のタブ（要件定義書 2.7 の R-1〜R-4・R-6、D-39〜D-44。案 A: 左に月の一覧、右にフォーム）。#68・#72
+// 左の一覧は、自分たちの予約・他団体の予約・施設の利用不可日を 1 つに並べる。追加の時に、右で 3 つから選ぶ。
+// 警告・ずれ・空きの表（R-5・R-7・R-8）は、次の PR で足す。
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getActivity, hhmm, listActivities, type Activity } from '../../api/activities';
 import { ApiFailure, NETWORK_MESSAGE } from '../../api/client';
 import {
   changeReservationStatus,
   createReservation,
   listActivityReservations,
+  listClosedDays,
+  listOtherReservations,
   listReservations,
   listRooms,
   updateReservation,
+  type ClosedDay,
+  type OtherReservation,
   type Reservation,
   type ReservationStatus,
   type Room,
 } from '../../api/reservations';
 import { FailureBar } from '../../components/FailureBar';
 import { formatDay, formatMonth, formatYen, monthOf, shiftMonth, todayInTokyo } from '../../format';
+import { ClosedPanel } from './ClosedPanel';
+import { OtherPanel } from './OtherPanel';
 import { ReservationForm } from './ReservationForm';
 import { ReservationList } from './ReservationList';
 import {
   STATUS_ACTION,
   STATUS_LABEL,
   emptyForm,
+  entryKey,
   isActive,
   nextStatuses,
   sameForm,
+  sortEntries,
   toInput,
   validateReservation,
   type ReservationErrors,
+  type Entry,
   type ReservationForm as Form,
 } from './reservation';
 
-type Selection = { mode: 'none' } | { mode: 'new' } | { mode: 'edit'; reservation: Reservation };
+/** 右に出すもの。new・edit は自分たちの予約、other は他団体の予約、closed は利用不可日（item が null なら新しく記録） */
+type Selection =
+  | { mode: 'none' }
+  | { mode: 'new' }
+  | { mode: 'edit'; reservation: Reservation }
+  | { mode: 'other'; item: OtherReservation | null }
+  | { mode: 'closed'; item: ClosedDay | null };
 type Bar = { message: string; reload: boolean };
 
 type Props = {
@@ -53,6 +69,9 @@ export function VenuePage({ active, jump }: Props) {
   const [month, setMonth] = useState(() => monthOf(todayInTokyo()));
   const [rooms, setRooms] = useState<Room[]>([]);
   const [list, setList] = useState<Reservation[] | null>(null);
+  const [others, setOthers] = useState<OtherReservation[]>([]);
+  const [closedDays, setClosedDays] = useState<ClosedDay[]>([]);
+  const [panelDirty, setPanelDirty] = useState(false); // 他団体・利用不可日の欄の書きかけ（欄が知らせる）
   const [listError, setListError] = useState<string | null>(null);
   const [activities, setActivities] = useState<Activity[] | null>(null);
   const [selection, setSelection] = useState<Selection>({ mode: 'none' });
@@ -70,7 +89,13 @@ export function VenuePage({ active, jump }: Props) {
   const monthRef = useRef(month);
   monthRef.current = month;
 
-  const dirty = selection.mode === 'new' ? activityId !== '' || !sameForm(form, base) : selection.mode === 'edit' && !sameForm(form, base);
+  const dirty =
+    selection.mode === 'new'
+      ? activityId !== '' || !sameForm(form, base)
+      : selection.mode === 'edit'
+        ? !sameForm(form, base)
+        : panelDirty;
+  const onPanelDirty = useCallback((d: boolean) => setPanelDirty(d), []);
 
   // 部屋は変わらない（4 つで固定）。最初に 1 回だけ読む
   useEffect(() => {
@@ -88,9 +113,13 @@ export function VenuePage({ active, jump }: Props) {
   useEffect(() => {
     const mine = ++listSeq.current;
     setListError(null);
-    listReservations(month).then(
-      (data) => {
-        if (mine === listSeq.current) setList(data);
+    // 3 種類を一緒に読む（一部だけ新しい、という一覧を出さない）
+    Promise.all([listReservations(month), listOtherReservations(month), listClosedDays(month)]).then(
+      ([own, other, closed]) => {
+        if (mine !== listSeq.current) return;
+        setList(own);
+        setOthers(other);
+        setClosedDays(closed);
       },
       (e: unknown) => {
         if (mine === listSeq.current) setListError(messageOf(e));
@@ -263,7 +292,60 @@ export function VenuePage({ active, jump }: Props) {
     });
   }
 
-  const selectedId = selection.mode === 'edit' ? selection.reservation.id : null;
+  function openPanel(next: Selection) {
+    resetMessages();
+    setPanelDirty(false);
+    setSelection(next);
+  }
+
+  /** 左の一覧の行を選んだ */
+  function selectEntry(e: Entry) {
+    if (!okToLeave()) return;
+    if (e.kind === 'own') openEdit(e.item);
+    else if (e.kind === 'other') openPanel({ mode: 'other', item: e.item });
+    else openPanel({ mode: 'closed', item: e.item });
+  }
+
+  /** 追加する種類を切り替えた（自分たちの予約・他団体の予約・利用不可日） */
+  function chooseKind(kind: 'own' | 'other' | 'closed') {
+    if (!okToLeave()) return;
+    if (kind === 'own') openNew();
+    else openPanel(kind === 'other' ? { mode: 'other', item: null } : { mode: 'closed', item: null });
+  }
+
+  /** 他団体・利用不可日の欄で、記録した・消した・読み直したい時。保存した物があればそれを選び、無ければ選びを外す */
+  function panelChanged(saved: Entry | null) {
+    setReloadCount((n) => n + 1);
+    if (!saved) {
+      openPanel({ mode: 'none' });
+      return;
+    }
+    const day = saved.kind === 'closed' ? saved.item.closedOn : saved.kind === 'other' ? saved.item.reservedOn : '';
+    if (day && monthOf(day) !== monthRef.current) setMonth(monthOf(day));
+    openPanel(saved.kind === 'closed' ? { mode: 'closed', item: saved.item } : { mode: 'other', item: saved.kind === 'other' ? saved.item : null });
+  }
+
+  const entries = useMemo<Entry[] | null>(
+    () =>
+      list === null
+        ? null
+        : sortEntries([
+            ...list.map((item): Entry => ({ kind: 'own', item })),
+            ...others.map((item): Entry => ({ kind: 'other', item })),
+            ...closedDays.map((item): Entry => ({ kind: 'closed', item })),
+          ]),
+    [list, others, closedDays],
+  );
+  const selectedKey: string | null =
+    selection.mode === 'edit'
+      ? entryKey({ kind: 'own', item: selection.reservation })
+      : selection.mode === 'other' && selection.item
+        ? entryKey({ kind: 'other', item: selection.item })
+        : selection.mode === 'closed' && selection.item
+          ? entryKey({ kind: 'closed', item: selection.item })
+          : null;
+  const adding = selection.mode === 'new' || (selection.mode === 'other' && !selection.item) || (selection.mode === 'closed' && !selection.item);
+  const addingKind = selection.mode === 'new' ? 'own' : selection.mode === 'other' ? 'other' : 'closed';
   const current = selection.mode === 'edit' ? selection.reservation : null;
   const editable = selection.mode === 'new' || (current !== null && isActive(current.status));
   // 新しく登録する時: 選んだ活動に、有効な予約がもう一覧にあれば、先に気づかせる（間違える前に。D-41）
@@ -286,14 +368,14 @@ export function VenuePage({ active, jump }: Props) {
             </button>
           </span>
           <button type="button" className="btn main" disabled={busy} onClick={() => okToLeave() && openNew()}>
-            ＋ 予約を追加
+            ＋ 追加
           </button>
         </div>
         <ReservationList
-          list={list}
+          entries={entries}
           listError={listError}
-          selectedId={selectedId}
-          onSelect={(r) => okToLeave() && openEdit(r)}
+          selectedKey={selectedKey}
+          onSelect={selectEntry}
           onRetry={() => setReloadCount((n) => n + 1)}
         />
       </section>
@@ -309,14 +391,48 @@ export function VenuePage({ active, jump }: Props) {
         )}
         {selection.mode === 'none' && (
           <p className="gray center">
-            左の一覧から予約を選ぶか、「＋ 予約を追加」を押してください。
+            左の一覧から選ぶか、「＋ 追加」を押してください。
             <br />
             <button type="button" className="btn main" onClick={openNew}>
-              ＋ 予約を追加
+              ＋ 追加
             </button>
           </p>
         )}
-        {selection.mode !== 'none' && (
+        {adding && (
+          <fieldset className="kinds">
+            <legend>追加するもの</legend>
+            {(
+              [
+                ['own', '自分たちの活動の予約'],
+                ['other', '他団体の予約'],
+                ['closed', '施設の利用不可日'],
+              ] as const
+            ).map(([kind, text]) => (
+              <label key={kind}>
+                <input type="radio" name="venue-kind" checked={addingKind === kind} disabled={busy} onChange={() => chooseKind(kind)} /> {text}
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {selection.mode === 'other' && (
+          <OtherPanel
+            key={`other-${selection.item?.id ?? 'new'}-${selection.item?.version ?? 0}`}
+            rooms={rooms}
+            item={selection.item}
+            onDirtyChange={onPanelDirty}
+            onChanged={(saved) => panelChanged(saved ? { kind: 'other', item: saved } : null)}
+          />
+        )}
+        {selection.mode === 'closed' && (
+          <ClosedPanel
+            key={`closed-${selection.item?.id ?? 'new'}`}
+            rooms={rooms}
+            item={selection.item}
+            onDirtyChange={onPanelDirty}
+            onChanged={(saved) => panelChanged(saved ? { kind: 'closed', item: saved } : null)}
+          />
+        )}
+        {(selection.mode === 'new' || selection.mode === 'edit') && (
           <>
             <h2 className="detail-title">
               {selection.mode === 'new' ? '予約を追加' : `${current?.activityTitle}の予約`}

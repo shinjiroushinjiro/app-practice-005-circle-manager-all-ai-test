@@ -23,6 +23,60 @@ export type Reservation = {
 
 export type ReservationInput = { roomId: number; reservedOn: string; startTime: string; endTime: string };
 
+/** 他団体の予約の記録（R-3）。label は団体名やメモ */
+export type OtherReservation = {
+  id: number;
+  roomId: number;
+  roomName: string;
+  reservedOn: string;
+  startTime: string;
+  endTime: string;
+  label: string | null;
+  version: number;
+};
+
+export type OtherInput = { roomId: number; reservedOn: string; startTime: string; endTime: string; label: string };
+
+/** 施設の利用不可日（R-4）。roomId・roomName が null なら全部の部屋 */
+export type ClosedDay = {
+  id: number;
+  roomId: number | null;
+  roomName: string | null;
+  closedOn: string;
+  reason: string | null;
+  version: number;
+};
+
+export type ClosedInput = { roomId: number | null; closedOn: string; reason: string };
+
+export function listOtherReservations(month: string): Promise<OtherReservation[]> {
+  return request<OtherReservation[]>('GET', `/api/other-reservations?month=${encodeURIComponent(month)}`);
+}
+
+export function createOtherReservation(input: OtherInput): Promise<OtherReservation> {
+  return request<OtherReservation>('POST', '/api/other-reservations', input);
+}
+
+export function updateOtherReservation(id: number, version: number, input: OtherInput): Promise<OtherReservation> {
+  return request<OtherReservation>('PUT', `/api/other-reservations/${id}`, { ...input, version });
+}
+
+export function deleteOtherReservation(id: number, version: number): Promise<void> {
+  return request<void>('DELETE', `/api/other-reservations/${id}?version=${version}`);
+}
+
+export function listClosedDays(month: string): Promise<ClosedDay[]> {
+  return request<ClosedDay[]>('GET', `/api/closed-days?month=${encodeURIComponent(month)}`);
+}
+
+export function createClosedDay(input: ClosedInput): Promise<ClosedDay> {
+  return request<ClosedDay>('POST', '/api/closed-days', input);
+}
+
+export function deleteClosedDay(id: number, version: number): Promise<void> {
+  return request<void>('DELETE', `/api/closed-days/${id}?version=${version}`);
+}
+
 export function listRooms(): Promise<Room[]> {
   return request<Room[]>('GET', '/api/rooms');
 }

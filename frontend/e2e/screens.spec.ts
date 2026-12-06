@@ -33,6 +33,15 @@ test('全部の画面の写真を撮る', async ({ page, request }) => {
     data: { activityId: soon, roomId: room.id, reservedOn: dayFromToday(2), startTime: '19:00', endTime: '21:00' },
   });
   expect(reserved.status()).toBe(201);
+  // 他団体の予約と施設の利用不可日（会場タブの一覧が 3 種類で並ぶ写真のため）
+  const other = await request.post('/api/other-reservations', {
+    data: { roomId: room.id, reservedOn: dayFromToday(2), startTime: '13:00', endTime: '15:00', label: '架空の囲碁クラブ' },
+  });
+  expect(other.status()).toBe(201);
+  const closed = await request.post('/api/closed-days', {
+    data: { roomId: null, closedOn: dayFromToday(2), reason: '架空の年末点検' },
+  });
+  expect(closed.status()).toBe(201);
   for (const content of ['会場の鍵を借りる', '資料を印刷する']) {
     await request.post(`/api/activities/${soon}/tasks`, { data: { content } });
   }
@@ -74,11 +83,17 @@ test('全部の画面の写真を撮る', async ({ page, request }) => {
   // 会場のタブ: 予約を選んだ状態と、追加の欄
   await page.getByRole('tab', { name: '会場' }).click();
   const venueList = page.getByRole('region', { name: '予約の一覧' });
-  await venueList.getByRole('button', { name: /第 1 会議室/ }).click();
+  await venueList.getByRole('button', { name: /第 1 会議室.*申請中/ }).click();
   await expect(page.getByRole('region', { name: '予約の詳細' }).getByRole('heading', { name: /の予約/ })).toBeVisible();
   await shot(page, '6b-会場-予約を選んだ');
-  await venueList.getByRole('button', { name: '＋ 予約を追加' }).click();
+  await venueList.getByRole('button', { name: '＋ 追加' }).click();
   await shot(page, '6c-会場-追加の欄');
+  await page.getByRole('region', { name: '予約の詳細' }).getByLabel('他団体の予約').check();
+  await shot(page, '6d-会場-他団体の追加');
+  await page.getByRole('region', { name: '予約の詳細' }).getByLabel('施設の利用不可日').check();
+  await shot(page, '6e-会場-利用不可日の追加');
+  await venueList.getByRole('button', { name: /利用不可/ }).click();
+  await shot(page, '6f-会場-利用不可日を選んだ');
   await page.getByRole('tab', { name: 'メンバー' }).click();
   await page.getByRole('button', { name: /架空 出田/ }).first().click();
   await shot(page, '7-メンバー-編集');

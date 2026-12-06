@@ -110,7 +110,7 @@ public class ReservationService {
 	}
 
 	/** 時刻は 15 分ごと、終了は開始より後（2.10）。日はまたがない（終了が開始以前なら断る） */
-	private static void checkTimes(LocalTime start, LocalTime end) {
+	static void checkTimes(LocalTime start, LocalTime end) {
 		if (!onQuarter(start)) {
 			throw ApiException.invalidField("startTime", "時刻は 15 分ごとにしてください");
 		}

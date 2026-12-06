@@ -28,6 +28,7 @@ public class E2eResetController {
 	@Transactional
 	public void reset() {
 		jdbc.sql("DELETE FROM reservations").update(); // 予約がある活動は消せないので、先に消す
+		jdbc.sql("DELETE FROM closed_days").update();
 		jdbc.sql("DELETE FROM fee_payments").update();
 		jdbc.sql("UPDATE settings SET monthly_fee = 3000, version = 0").update();
 		jdbc.sql("DELETE FROM attendances").update();
