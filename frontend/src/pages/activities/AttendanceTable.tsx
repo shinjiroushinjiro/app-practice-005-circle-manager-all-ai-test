@@ -4,6 +4,7 @@ import { STATUS_LABEL } from '../../api/members';
 import type { Paying } from '../../components/PayForm';
 import { monthOf } from '../../format';
 import { AttendanceFee } from './AttendanceFee';
+import { Fold } from './Fold';
 
 type TableProps = {
   detail: ActivityDetail;
@@ -17,6 +18,9 @@ type TableProps = {
   onChangeDate: (receivedOn: string) => void;
   onSavePayment: (memberId: number, name: string) => void;
   onCancelPaying: () => void;
+  /** 折りたたみの開き閉じ（活動を移っても保つため、親が持つ） */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 };
 
 export function AttendanceTable(props: TableProps) {
@@ -26,9 +30,12 @@ export function AttendanceTable(props: TableProps) {
   const monthFees = fees && fees.month === monthOf(a.heldOn) ? fees : null;
   return (
     <div className="box">
-      <h3>
-        出欠: 出席予定 {a.attendingCount} 人／欠席 {a.absentCount} 人（対象 {a.targetCount} 人）
-      </h3>
+      <Fold
+        title={`出欠: 出席予定 ${a.attendingCount} 人／欠席 ${a.absentCount} 人（対象 ${a.targetCount} 人）`}
+        open={props.open}
+        onOpenChange={props.onOpenChange}
+        forceOpen={Boolean(props.feesError || paying)}
+      >
       {a.cancelled && <div className="note">中止の活動は、出欠を変えられません（中止を外せば変えられます）。</div>}
       {props.feesError && (
         <div className="err" role="alert">
@@ -92,6 +99,7 @@ export function AttendanceTable(props: TableProps) {
         会費は、その月に出席した日に集めます（休んだら次に出席した日）。未払い = 出席した日が過ぎたのに記録が無い、まだ =
         これから出席する予定、集めない = その月に出席が無い。
       </div>
+      </Fold>
     </div>
   );
 }

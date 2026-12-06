@@ -25,6 +25,7 @@ import { ActivityForm } from './ActivityForm';
 import { ActivityList } from './ActivityList';
 import { AttendanceTable } from './AttendanceTable';
 import { DetailHeading } from './DetailHeading';
+import type { FoldState } from './Fold';
 import { ManageBox } from './ManageBox';
 import { NoteBox } from './NoteBox';
 import { NoteSearch } from './NoteSearch';
@@ -89,6 +90,8 @@ export function ActivitiesPage({ active, jump, dirtyRef }: PageProps) {
   const dirty = selection.mode !== 'none' && !sameForm(form, base.form);
   // メモの書きかけ（メモの箱が知らせる）。活動の欄とは別に数え、移る前の確認にだけ足す
   const [noteDirty, setNoteDirty] = useState(false);
+  // 出欠・準備の折りたたみ。活動を移っても保つ（一度閉じたら、次の活動でも閉じたまま）
+  const [fold, setFold] = useState<FoldState>({ attendance: true, prep: true });
   const anyDirty = dirty || noteDirty;
 
   // 出欠の表が新しくなるたび（選ぶ・欠席・中止・タブから戻る）に、その月の会費も読み直す。最後に始めた分だけを入れる
@@ -551,8 +554,12 @@ export function ActivitiesPage({ active, jump, dirtyRef }: PageProps) {
                   onChangeDate={(receivedOn) => setPaying((p) => p && { ...p, receivedOn, error: null })}
                   onSavePayment={savePayment}
                   onCancelPaying={() => setPaying(null)}
+                  open={fold.attendance}
+                  onOpenChange={(open) => setFold((f) => ({ ...f, attendance: open }))}
                 />
                 <PrepBox
+                  open={fold.prep}
+                  onOpenChange={(open) => setFold((f) => ({ ...f, prep: open }))}
                   key={`prep-${selection.detail.activity.id}`}
                   activity={selection.detail.activity}
                   reloadSignal={taskReload}

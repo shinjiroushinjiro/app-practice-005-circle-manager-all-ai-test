@@ -31,7 +31,18 @@ test('全部の画面の写真を撮る', async ({ page, request }) => {
   }
 
   await page.goto('/');
+  await expect(page.getByText('読み込み中')).toHaveCount(0); // 読み込みの途中の写真を撮らない
+  await expect(page.getByRole('region', { name: '活動メモ' }).getByText('次回は資料を先に配る')).toBeVisible();
   await shot(page, '1-活動-帯と準備と前回の申し送り');
+
+  await page.getByText(/^出欠: 出席予定/).click();
+  await page.getByRole('region', { name: /^準備/ }).locator('summary').click();
+  await expect(page.getByRole('table')).toBeHidden(); // 閉じた状態の写真になっているか確かめる
+  await expect(page.getByLabel(/^準備を足す/)).toBeHidden();
+  await shot(page, '1b-活動-出欠と準備を閉じた');
+  await page.getByText(/^出欠: 出席予定/).click();
+  await page.getByRole('region', { name: /^準備/ }).locator('summary').click();
+  await expect(page.getByLabel(/^準備を足す/)).toBeVisible();
 
   await page.getByRole('region', { name: '活動メモ' }).getByText('メモを書く').click();
   await shot(page, '2-活動-メモを開いた');
