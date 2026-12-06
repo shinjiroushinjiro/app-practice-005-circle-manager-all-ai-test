@@ -65,11 +65,13 @@ class BalanceApiTests {
 		expense(today.withDayOfMonth(1), "SUPPLIES", 3000, null);
 		assertThat(a.get("version").asInt()).isZero();
 		assertThat(a.get("memo").asString()).isEqualTo("読書会の本");
+		assertThat(a.get("reservationId").isNull()).isTrue(); // 予約と関係ない経費は null（0 ではない）
 
 		JsonNode list = month(YearMonth.from(today));
 		assertThat(list.size()).isEqualTo(2);
 		assertThat(list.get(0).get("category").asString()).isEqualTo("SUPPLIES"); // 日付の早い順
 		assertThat(list.get(0).get("memo").asString()).isEmpty();
+		assertThat(list.get(0).get("reservationId").isNull()).isTrue(); // 読み直した一覧でも null
 		assertThat(month(YearMonth.from(today).plusMonths(1)).size()).isZero();
 
 		long id = a.get("id").asLong();

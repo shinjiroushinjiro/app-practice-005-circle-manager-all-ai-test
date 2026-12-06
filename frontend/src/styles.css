@@ -143,3 +143,25 @@ table.participation caption { text-align: left; caption-side: bottom; }
 .dt-key { position: static; display: inline-block; height: auto; padding: 0 6px; margin: 0; line-height: 18px; }
 .dt-key.dt-mark { top: auto; bottom: auto; position: static; background: #fff; }
 .dt-key.dt-closed { height: auto; }
+
+/* 収支のタブ（#85） */
+.opening-line { margin: 8px 0 4px; }
+.cards { display: flex; gap: 10px; margin: 10px 0; flex-wrap: wrap; }
+.card { flex: 1; min-width: 120px; border: 1px solid var(--line); border-radius: 4px; padding: 8px; text-align: center; }
+.card b { display: block; font-size: 19px; margin-top: 4px; }
+.card.strong-card { border-color: var(--blue); }
+.strong { font-weight: bold; }
+.grid2 { display: grid; grid-template-columns: 3fr 2fr; gap: 14px; margin-top: 10px; }
+.grid2 .box { margin-top: 0; min-width: 0; }
+.expense-table, .balance-table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.balance-table { margin-top: 10px; }
+.expense-table th, .expense-table td, .balance-table th, .balance-table td { border-bottom: 1px solid var(--line); padding: 4px 6px; text-align: left; }
+.expense-table .num, .balance-table .num { text-align: right; white-space: nowrap; }
+.expense-table .actions { white-space: nowrap; text-align: right; }
+.balance-table tfoot th, .balance-table tfoot td { border-top: 2px solid #999; font-weight: bold; }
+.expense-form, .opening-form { margin-top: 10px; padding: 8px; background: #fafafa; border: 1px solid var(--line); }
+.expense-form h4 { margin: 0 0 4px; font-size: 14px; }
+.expense-fields { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: flex-start; }
+.expense-actions { margin-top: 8px; }
+.linklike { border: 0; background: none; color: var(--blue); text-decoration: underline; padding: 0; font: inherit; cursor: pointer; }
+@media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }

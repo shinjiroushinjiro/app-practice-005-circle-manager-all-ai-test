@@ -25,7 +25,8 @@ public class BalanceRepository {
 
 	private static Expense map(java.sql.ResultSet rs) throws java.sql.SQLException {
 		long reservationId = rs.getLong("reservation_id");
-		return new Expense(rs.getLong("id"), rs.wasNull() ? null : reservationId,
+		Long linked = rs.wasNull() ? null : reservationId; // wasNull は、直前に読んだ列について答える（間に別の列を読まない）
+		return new Expense(rs.getLong("id"), linked,
 				rs.getObject("spent_on", LocalDate.class), ExpenseCategory.valueOf(rs.getString("category")),
 				rs.getInt("amount"), rs.getString("memo"), rs.getInt("version"));
 	}
