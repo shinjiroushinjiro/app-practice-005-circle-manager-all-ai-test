@@ -215,7 +215,7 @@ export function NoteBox({ activity, reloadSignal, onDirtyChange }: Props) {
                 }}
               />
               <div className={form[k].trim().length > NOTE_MAX ? 'count red' : 'count'}>
-                {form[k].trim().length.toLocaleString('ja-JP')} /{NOTE_MAX.toLocaleString('ja-JP')} 文字
+                {`${form[k].trim().length.toLocaleString('ja-JP')} / ${NOTE_MAX.toLocaleString('ja-JP')} 文字`}
               </div>
               {errors[k] && (
                 <div id={`${id}-err`} className="err">
