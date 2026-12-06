@@ -36,9 +36,17 @@ type Bar = { message: string; reload?: boolean };
 /** 1 か月ぶんの読み込み結果（3 つを同じ時に読んで、食い違わないようにする） */
 type MonthData = { month: string; balance: MonthBalance; expenses: Expense[]; opening: OpeningBalance };
 
-type Props = { active: boolean };
+/** 会場の「経費に入れる」から来た合図（E-2）。n は同じ予約をもう一度押した時も動くため */
+export type ExpensePrefill = { reservationId: number; spentOn: string; amount: number; memo: string; n: number };
 
-export function BalancePage({ active }: Props) {
+type Props = {
+  active: boolean;
+  prefill?: ExpensePrefill | null;
+  /** 書きかけの入力があるか（この画面が書き込む） */
+  dirtyRef?: { current: boolean };
+};
+
+export function BalancePage({ active, prefill = null, dirtyRef }: Props) {
   const [view, setView] = useState<'month' | 'year'>('month');
   const [month, setMonth] = useState(() => monthOf(todayInTokyo()));
   const [year, setYear] = useState(() => Number(todayInTokyo().slice(0, 4)));
@@ -92,6 +100,37 @@ export function BalancePage({ active }: Props) {
   }, [active, reload]);
 
   const hasDraft = draft !== null || openingDraft !== null;
+  // 書きかけがあるかを、App に伝える（会場の「経費に入れる」で、タブを移る前に確かめるため）
+  useEffect(() => {
+    if (dirtyRef) dirtyRef.current = hasDraft;
+  }, [hasDraft, dirtyRef]);
+
+  // 会場の「経費に入れる」から来た時: 利用日の月を開き、日付・区分（施設利用料）・金額が入った登録の欄を開く（E-2）。
+  // 書きかけの確認は、App がタブを移る前に済ませている
+  useEffect(() => {
+    if (!prefill) return;
+    setOpeningDraft(null);
+    setBar(null);
+    setDone(null);
+    setLoadError(null);
+    const m = monthOf(prefill.spentOn);
+    if (viewRef.current.view !== 'month' || viewRef.current.month !== m) {
+      setData(null);
+      setView('month');
+      setMonth(m);
+    }
+    setDraft({
+      id: null,
+      reservationId: prefill.reservationId,
+      version: 0,
+      spentOn: prefill.spentOn,
+      category: 'FACILITY',
+      amountText: String(prefill.amount),
+      memo: prefill.memo,
+      errors: {},
+    });
+    // 合図（prefill）が変わった時だけ動かす
+  }, [prefill]);
 
   /** 書きかけがあれば確かめてから、見ている月・年を変える */
   function leave(change: () => void) {
@@ -155,6 +194,7 @@ export function BalancePage({ active }: Props) {
     const today = todayInTokyo();
     setDraft({
       id: null,
+      reservationId: null,
       version: 0,
       spentOn: monthOf(today) === data.month ? today : `${data.month}-01`,
       category: 'MATERIAL',
@@ -169,6 +209,7 @@ export function BalancePage({ active }: Props) {
   function startEdit(x: Expense) {
     setDraft({
       id: x.id,
+      reservationId: null, // 直す時は、予約とのひも付きは変えない
       version: x.version,
       spentOn: x.spentOn,
       category: x.category,
@@ -197,8 +238,18 @@ export function BalancePage({ active }: Props) {
     const editing = draft.id;
     void run(
       async () => {
-        if (editing === null) await createExpense(input);
-        else await updateExpense(editing, input, draft.version);
+        if (editing === null) {
+          try {
+            await createExpense(input, draft.reservationId ?? undefined);
+          } catch (e) {
+            // 同じ予約の経費が、もう入っている（D-57）。キャンセル料などで 2 件目が正しいこともあるので、確かめれば入れる
+            if (!(e instanceof ApiFailure) || e.kind !== 'duplicate') throw e;
+            if (!window.confirm(`${e.message}\nもう 1 件入れますか？`)) return;
+            await createExpense(input, draft.reservationId ?? undefined, true);
+          }
+        } else {
+          await updateExpense(editing, input, draft.version);
+        }
         setDraft(null);
         setBar(null);
         setDone(editing === null ? `経費 ${formatYen(amount)} を足しました` : `経費を直しました（${formatYen(amount)}）`);

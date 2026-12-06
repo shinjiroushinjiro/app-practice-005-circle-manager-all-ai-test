@@ -6,6 +6,7 @@ export type FailureKind =
   | 'notFound' // 見つからない（他の画面で消された可能性）
   | 'validation' // 入力の間違い
   | 'rule' // 決まりに合わない操作（例: 退会した人を戻す）
+  | 'duplicate' // 同じ予約の経費が、もう入っている（確かめれば入れられる。D-57）
   | 'server'; // サーバーの思わぬ失敗
 
 export class ApiFailure extends Error {
@@ -27,6 +28,7 @@ const KIND_BY_CODE: Record<string, FailureKind> = {
   NOT_FOUND: 'notFound',
   VALIDATION: 'validation',
   RULE: 'rule',
+  DUPLICATE_EXPENSE: 'duplicate',
   // 中身が大きすぎる（413）・大きさが分からない（411）。理由の文を帯に出す（#36 のレビュー）
   TOO_LARGE: 'rule',
   LENGTH_REQUIRED: 'rule',
