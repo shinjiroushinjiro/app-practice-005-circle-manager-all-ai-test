@@ -42,6 +42,18 @@ test('全部の画面の写真を撮る', async ({ page, request }) => {
     data: { roomId: null, closedOn: dayFromToday(2), reason: '架空の年末点検' },
   });
   expect(closed.status()).toBe(201);
+  // 収支のタブ（初期残高と、今月・先月の経費）
+  const opening = await request.post('/api/opening-balance', { data: { startMonth: dayFromToday(-60).slice(0, 7), amount: 50_000 } });
+  expect(opening.status()).toBe(201);
+  for (const [days, category, amount, memo] of [
+    [0, 'FACILITY', 4_000, ''],
+    [0, 'BOOK', 7_000, '架空の読書会の本'],
+    [0, 'SALARY', 10_000, ''],
+    [-35, 'SUPPLIES', 3_000, '架空の文房具'],
+  ] as const) {
+    const res = await request.post('/api/expenses', { data: { spentOn: dayFromToday(days), category, amount, memo } });
+    expect(res.status()).toBe(201);
+  }
   for (const content of ['会場の鍵を借りる', '資料を印刷する']) {
     await request.post(`/api/activities/${soon}/tasks`, { data: { content } });
   }
@@ -98,6 +110,15 @@ test('全部の画面の写真を撮る', async ({ page, request }) => {
   await venueList.getByRole('button', { name: /利用不可/ }).click();
   await expect(page.getByTestId('day-table').getByRole('listitem')).toHaveCount(4);
   await shot(page, '6f-会場-利用不可日を選んだ');
+  // 収支のタブ: 経費の追加の欄と、年の収支
+  await page.getByRole('tab', { name: '収支' }).click();
+  await expect(page.getByRole('region', { name: '収支' }).getByRole('table').first()).toBeVisible();
+  await page.getByRole('button', { name: '＋ 経費を足す' }).click();
+  await shot(page, '6g-収支-経費の追加');
+  await page.getByRole('button', { name: 'やめる' }).click();
+  await page.getByRole('button', { name: '年の収支（1〜12 月）' }).click();
+  await expect(page.getByRole('table').getByRole('row')).toHaveCount(14);
+  await shot(page, '6h-収支-年');
   await page.getByRole('tab', { name: 'メンバー' }).click();
   await page.getByRole('button', { name: /架空 出田/ }).first().click();
   await shot(page, '7-メンバー-編集');

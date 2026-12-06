@@ -3,6 +3,7 @@
 // どのタブでも、上に「気をつけること」の帯を出す（H-2、#41）。
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { NoticeBar } from './components/NoticeBar';
+import { BalancePage } from './pages/balance/BalancePage';
 import { ActivitiesPage } from './pages/activities/ActivitiesPage';
 import { FeesPage } from './pages/fees/FeesPage';
 import { MembersPage } from './pages/members/MembersPage';
@@ -103,6 +104,8 @@ export function App() {
               <FeesPage active={tab === '会費'} jump={feeJump} />
             ) : t === '会場' ? (
               <VenuePage active={tab === '会場'} jump={venueJump} />
+            ) : t === '収支' ? (
+              <BalancePage active={tab === '収支'} />
             ) : (
               <p className="soon">「{t}」は準備中です（段階 1〜3 の順に作ります）。</p>
             )}
