@@ -178,7 +178,7 @@ test('活動を消すと、準備も一緒に消える。確認の文にも書�
   await expect(prep(page).getByText('消える準備')).toBeVisible();
 
   page.once('dialog', (d) => {
-    expect(d.message()).toContain('出欠と準備も一緒に消えます');
+    expect(d.message()).toContain('出欠・準備・メモも一緒に消えます');
     void d.accept();
   });
   await page.getByRole('button', { name: 'この活動を消す' }).click();
