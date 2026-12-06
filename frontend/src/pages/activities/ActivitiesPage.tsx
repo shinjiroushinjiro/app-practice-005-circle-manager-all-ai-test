@@ -2,7 +2,6 @@
 // 左に月の一覧、右に選んだ活動の編集・中止・出欠の表。別のページに移らない。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  CATEGORY_LABEL,
   changeAbsent,
   changeCancelled,
   createActivity,
@@ -13,25 +12,26 @@ import {
   nextActivity,
   updateActivity,
   type Activity,
-  type ActivityCategory,
   type ActivityDetail,
   type ActivityInput,
 } from '../../api/activities';
 import { ApiFailure, NETWORK_MESSAGE } from '../../api/client';
 import { getFeeMonth, recordPayment, type FeeMonth } from '../../api/fees';
-import { STATUS_LABEL } from '../../api/members';
 import { FailureBar } from '../../components/FailureBar';
 import { canPay, type Paying } from '../../components/PayForm';
-import { formatDay, formatMonth, formatYen, monthOf, shiftMonth, todayInTokyo } from '../../format';
+import { formatMonth, formatYen, monthOf, shiftMonth, todayInTokyo } from '../../format';
 import { validateReceivedOn } from '../fees/validate';
-import { AttendanceFee } from './AttendanceFee';
-import { CONTENT_MAX, TITLE_MAX, normalizeActivity, validateActivity, type ActivityFieldErrors } from './validate';
+import { ActivityForm } from './ActivityForm';
+import { ActivityList } from './ActivityList';
+import { AttendanceTable } from './AttendanceTable';
+import { DetailHeading } from './DetailHeading';
+import { ManageBox } from './ManageBox';
+import { normalizeActivity, validateActivity, type ActivityFieldErrors } from './validate';
 
 type Selection = { mode: 'none' } | { mode: 'new' } | { mode: 'edit'; detail: ActivityDetail };
 /** reloadFees: 会費だけを読み直す（会費の断りのとき。活動の欄の書きかけを消さない） */
 type Bar = { message: string; action?: 'reloadDetail' | 'reloadList' | 'reloadFees' };
 
-const CATEGORIES = Object.keys(CATEGORY_LABEL) as ActivityCategory[];
 const FORM_FIELDS: string[] = ['heldOn', 'startTime', 'endTime', 'category', 'title', 'content'];
 
 const emptyForm = (): ActivityInput => ({
@@ -55,9 +55,6 @@ const formOf = (a: Activity): ActivityInput => ({
 function sameForm(a: ActivityInput, b: ActivityInput): boolean {
   return (Object.keys(a) as (keyof ActivityInput)[]).every((k) => a[k] === b[k]);
 }
-
-/** 「過ぎた」は昨日まで（今日の活動は、まだ来ていない。D-14） */
-const isPast = (a: Activity): boolean => a.heldOn < todayInTokyo();
 
 export function ActivitiesPage({ active }: { active: boolean }) {
   const [month, setMonth] = useState<string | null>(null); // 最初は次の活動の月に決める（H-1）
@@ -505,264 +502,6 @@ export function ActivitiesPage({ active }: { active: boolean }) {
           </>
         )}
       </section>
-    </div>
-  );
-}
-
-function DetailHeading({ a }: { a: Activity }) {
-  return (
-    <h2>
-      {formatDay(a.heldOn)} {hhmm(a.startTime)}〜{hhmm(a.endTime)} {CATEGORY_LABEL[a.category]}「{a.title}」{' '}
-      {a.cancelled && <span className="gray">（中止）</span>}
-      {!a.cancelled && isPast(a) && <span className="gray">（過ぎた活動）</span>}
-    </h2>
-  );
-}
-
-type ListProps = {
-  list: Activity[] | null;
-  listError: string | null;
-  selectedId: number | null;
-  onSelect: (a: Activity) => void;
-  onRetry: () => void;
-};
-
-function ActivityList({ list, listError, selectedId, onSelect, onRetry }: ListProps) {
-  if (listError) {
-    return (
-      <div style={{ padding: 10 }}>
-        <div className="err" role="alert">
-          {listError}
-        </div>
-        <button type="button" className="btn" onClick={onRetry}>
-          もう一度読み込む
-        </button>
-      </div>
-    );
-  }
-  if (list === null) return <p className="gray" style={{ padding: 10 }}>読み込み中…</p>;
-  if (list.length === 0) return <p className="gray" style={{ padding: 10 }}>この月の活動はありません</p>;
-  return (
-    <ul className="rows">
-      {list.map((a) => (
-        <li key={a.id}>
-          <button
-            type="button"
-            className={`item${a.cancelled ? ' cancel' : isPast(a) ? ' past' : ''}`}
-            aria-current={a.id === selectedId}
-            onClick={() => onSelect(a)}
-          >
-            <span className="item-title">
-              {formatDay(a.heldOn)} {hhmm(a.startTime)} {a.title}
-            </span>
-            <small>
-              {a.cancelled
-                ? '中止'
-                : `${CATEGORY_LABEL[a.category]}・出席予定 ${a.attendingCount} 人／欠席 ${a.absentCount} 人${isPast(a) ? '・過ぎた' : ''}`}
-            </small>
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-type FormProps = {
-  form: ActivityInput;
-  errors: ActivityFieldErrors;
-  disabled: boolean;
-  onChange: (f: ActivityInput) => void;
-};
-
-function FieldError({ id, message }: { id: string; message?: string }) {
-  return message ? (
-    <div id={id} className="err">
-      {message}
-    </div>
-  ) : null;
-}
-
-function ActivityForm({ form, errors, disabled, onChange }: FormProps) {
-  const field = (name: keyof ActivityInput) => ({
-    id: `activity-${name}`,
-    disabled,
-    'aria-invalid': Boolean(errors[name]),
-    'aria-describedby': errors[name] ? `activity-${name}-err` : undefined,
-  });
-  return (
-    <div>
-      <div className="inline-fields">
-        <div>
-          <label htmlFor="activity-heldOn">日付（必須）</label>
-          <input type="date" {...field('heldOn')} value={form.heldOn} onChange={(e) => onChange({ ...form, heldOn: e.target.value })} />
-          <FieldError id="activity-heldOn-err" message={errors.heldOn} />
-        </div>
-        <div>
-          <label htmlFor="activity-startTime">開始（15 分ごと）</label>
-          <input
-            type="time"
-            step={900}
-            {...field('startTime')}
-            value={form.startTime}
-            onChange={(e) => onChange({ ...form, startTime: e.target.value })}
-          />
-          <FieldError id="activity-startTime-err" message={errors.startTime} />
-        </div>
-        <div>
-          <label htmlFor="activity-endTime">終了</label>
-          <input
-            type="time"
-            step={900}
-            {...field('endTime')}
-            value={form.endTime}
-            onChange={(e) => onChange({ ...form, endTime: e.target.value })}
-          />
-          <FieldError id="activity-endTime-err" message={errors.endTime} />
-        </div>
-        <div>
-          <label htmlFor="activity-category">種類</label>
-          <select
-            {...field('category')}
-            value={form.category}
-            onChange={(e) => onChange({ ...form, category: e.target.value as ActivityCategory })}
-          >
-            {CATEGORIES.map((c) => (
-              <option key={c} value={c}>
-                {CATEGORY_LABEL[c]}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      <label htmlFor="activity-title">題名（必須、{TITLE_MAX} 文字まで）</label>
-      <input className="name" {...field('title')} value={form.title} onChange={(e) => onChange({ ...form, title: e.target.value })} />
-      <FieldError id="activity-title-err" message={errors.title} />
-
-      <label htmlFor="activity-content">内容</label>
-      <textarea {...field('content')} value={form.content} onChange={(e) => onChange({ ...form, content: e.target.value })} />
-      <div className={form.content.length > CONTENT_MAX ? 'count red' : 'count'}>
-        {form.content.length.toLocaleString('ja-JP')} / {CONTENT_MAX.toLocaleString('ja-JP')} 文字
-      </div>
-      <FieldError id="activity-content-err" message={errors.content} />
-    </div>
-  );
-}
-
-type TableProps = {
-  detail: ActivityDetail;
-  busy: boolean;
-  onToggle: (a: Activity, memberId: number, absent: boolean) => void;
-  fees: FeeMonth | null;
-  feesError: string | null;
-  onRetryFees: () => void;
-  paying: Paying | null;
-  onStartPaying: (memberId: number) => void;
-  onChangeDate: (receivedOn: string) => void;
-  onSavePayment: (memberId: number, name: string) => void;
-  onCancelPaying: () => void;
-};
-
-function AttendanceTable(props: TableProps) {
-  const { detail, busy, onToggle, fees, paying } = props;
-  const a = detail.activity;
-  // 会費は、表に出ている月（活動の月）の分だけを使う
-  const monthFees = fees && fees.month === monthOf(a.heldOn) ? fees : null;
-  return (
-    <div className="box">
-      <h3>
-        出欠: 出席予定 {a.attendingCount} 人／欠席 {a.absentCount} 人（対象 {a.targetCount} 人）
-      </h3>
-      {a.cancelled && <div className="note">中止の活動は、出欠を変えられません（中止を外せば変えられます）。</div>}
-      {props.feesError && (
-        <div className="err" role="alert">
-          会費を読み込めませんでした: {props.feesError}{' '}
-          <button type="button" className="btn" onClick={props.onRetryFees}>
-            もう一度読み込む
-          </button>
-        </div>
-      )}
-      {detail.attendances.length === 0 ? (
-        <p className="gray">対象者がいません（作った時に、在籍のメンバーがいませんでした）。</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>名前</th>
-              <th>出欠</th>
-              <th>{Number(a.heldOn.slice(5, 7))} 月の会費</th>
-            </tr>
-          </thead>
-          <tbody>
-            {detail.attendances.map((t) => (
-              <tr key={t.memberId}>
-                <td>
-                  {t.name}
-                  {t.memberStatus !== 'ACTIVE' && <span className="gray">（今は{STATUS_LABEL[t.memberStatus]}）</span>}
-                </td>
-                <td>
-                  <button
-                    type="button"
-                    className={t.absent ? 'btn on' : 'btn'}
-                    aria-pressed={t.absent}
-                    aria-label={`${t.name} を欠席にする`}
-                    disabled={busy || a.cancelled}
-                    onClick={() => onToggle(a, t.memberId, !t.absent)}
-                  >
-                    欠席
-                  </button>{' '}
-                  <span className={t.absent ? 'red' : 'gray'}>{t.absent ? '欠席' : '参加予定'}</span>
-                </td>
-                <td>
-                  <AttendanceFee
-                    memberId={t.memberId}
-                    name={t.name}
-                    fees={monthFees}
-                    paying={paying}
-                    busy={busy}
-                    onStart={props.onStartPaying}
-                    onChangeDate={props.onChangeDate}
-                    onSave={(memberId) => props.onSavePayment(memberId, t.name)}
-                    onCancel={props.onCancelPaying}
-                  />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      <div className="note">「欠席」を押すと欠席になり、もう一度押すと戻ります。欠席にしなかった人は出席とみなします。</div>
-      <div className="note">
-        会費は、その月に出席した日に集めます（休んだら次に出席した日）。未払い = 出席した日が過ぎたのに記録が無い、まだ =
-        これから出席する予定、集めない = その月に出席が無い。
-      </div>
-    </div>
-  );
-}
-
-type ManageProps = {
-  a: Activity;
-  busy: boolean;
-  onCancel: (a: Activity) => void;
-  onDelete: (a: Activity) => void;
-};
-
-function ManageBox({ a, busy, onCancel, onDelete }: ManageProps) {
-  return (
-    <div className="box">
-      <h3>中止・削除</h3>
-      <button type="button" className={a.cancelled ? 'btn' : 'btn danger'} disabled={busy} onClick={() => onCancel(a)}>
-        {a.cancelled ? '中止を外す' : '中止にする'}
-      </button>{' '}
-      {!isPast(a) && (
-        <button type="button" className="btn quiet" disabled={busy} onClick={() => onDelete(a)}>
-          この活動を消す
-        </button>
-      )}
-      <div className="note">
-        中止にしても記録は残り、出席の集計には入りません。
-        {isPast(a) ? '過ぎた活動は消せません。' : '消すのは、登録の間違いのときだけにしてください。'}
-      </div>
     </div>
   );
 }
