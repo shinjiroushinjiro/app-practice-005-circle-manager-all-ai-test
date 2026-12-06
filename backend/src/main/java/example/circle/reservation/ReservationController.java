@@ -21,6 +21,7 @@ import jakarta.validation.Valid;
  * GET  /api/reservations?month=2026-12     … 月の予約（自分たち）
  * GET  /api/activities/{id}/reservations   … 活動ごとの予約
  * POST /api/reservations                   … 登録（申請中で始まる）
+ * POST /api/reservations/check             … 保存せずに、警告だけ問い合わせる（R-5）
  * PUT  /api/reservations/{id}              … 部屋・日付・時刻を直す
  * PUT  /api/reservations/{id}/status       … 状態を変える
  */
@@ -52,6 +53,12 @@ public class ReservationController {
 	@ResponseStatus(HttpStatus.CREATED)
 	public Reservation create(@Valid @RequestBody ReservationRequests.Create req) {
 		return service.create(req);
+	}
+
+	/** 保存する前の警告の問い合わせ（D-45）。何も保存しない */
+	@PostMapping("/api/reservations/check")
+	public List<Warning> check(@Valid @RequestBody ReservationRequests.Check req) {
+		return service.check(req);
 	}
 
 	@PutMapping("/api/reservations/{id}")

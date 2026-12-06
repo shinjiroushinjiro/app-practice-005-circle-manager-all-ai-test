@@ -1,8 +1,11 @@
 package example.circle.reservation;
 
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.dao.DataIntegrityViolationException;
@@ -32,17 +35,73 @@ public class ReservationService {
 		return repository.rooms();
 	}
 
+	@Transactional(readOnly = true)
 	public List<Reservation> listMonth(YearMonth month) {
-		return repository.listMonth(month);
+		return repository.listMonth(month).stream().map(this::withWarnings).toList();
 	}
 
 	/** 活動が無ければ「見つからない」（空の一覧と区別する） */
+	// 活動の確認に FOR SHARE を使うので、読み取り専用の処理にはできない（DB が断る）
+	@Transactional
 	public List<Reservation> listByActivity(long activityId) {
 		if (repository.activityCancelled(activityId).isEmpty()) {
 			throw ApiException.notFound(ACTIVITY);
 		}
-		return repository.listByActivity(activityId);
+		return repository.listByActivity(activityId).stream().map(this::withWarnings).toList();
 	}
+
+	/**
+	 * 保存する前の問い合わせ（D-45）。保存はせず、同じ判定の警告だけ返す。
+	 * excludeId は、直している予約の id（自分自身と重なりと数えないため。新しい予約なら空）。
+	 */
+	public List<Warning> check(ReservationRequests.Check req) {
+		checkTimes(req.startTime(), req.endTime());
+		Reservation.Room room = repository.findRoom(req.roomId()).orElseThrow(() -> invalidRoom());
+		boolean cancelled = repository.activityCancelled(req.activityId()).orElseThrow(() -> ApiException.notFound(ACTIVITY));
+		if (cancelled) {
+			throw ApiException.rule("中止の活動には、予約を作れません（中止を外してください）");
+		}
+		return warnings(room, req.activityId(), req.reservedOn(), req.startTime(), req.endTime(),
+				req.excludeId() == null ? -1L : req.excludeId());
+	}
+
+	/** 有効な予約（申請中・確定）にだけ警告を付ける。不可・キャンセルは部屋を押さえていない（D-47） */
+	private Reservation withWarnings(Reservation r) {
+		if (!r.status().isActive()) {
+			return r;
+		}
+		Reservation.Room room = repository.findRoom(r.roomId()).orElseThrow(() -> invalidRoom());
+		return r.withWarnings(warnings(room, r.activityId(), r.reservedOn(), r.startTime(), r.endTime(), r.id()));
+	}
+
+	/** 警告の判定（D-46〜D-48）。順番は、利用不可日・他団体・自分たち・部屋の大きさ */
+	private List<Warning> warnings(Reservation.Room room, long activityId, LocalDate on, LocalTime start, LocalTime end,
+			long excludeId) {
+		List<Warning> list = new ArrayList<>();
+		for (String reason : repository.closedReasons(room.id(), on)) {
+			list.add(new Warning("CLOSED_DAY", "この日は利用不可日です" + (reason.isBlank() ? "" : "（" + reason + "）")));
+		}
+		for (ReservationRepository.Overlap o : repository.otherOverlaps(room.id(), on, start, end)) {
+			list.add(new Warning("OTHER_OVERLAP", "他団体の予約と重なっています（" + o.start() + "〜" + o.end()
+					+ (o.label().isBlank() ? "" : " " + o.label()) + "）"));
+		}
+		for (ReservationRepository.Overlap o : repository.ownOverlaps(room.id(), on, start, end, excludeId)) {
+			list.add(new Warning("OWN_OVERLAP", "自分たちの別の予約と重なっています（" + o.start() + "〜" + o.end() + " "
+					+ o.label() + "）"));
+		}
+		int attending = repository.attendingCount(activityId);
+		if (attending > room.capacity()) {
+			list.add(new Warning("TOO_SMALL", "部屋が小さいです（収容 " + room.capacity() + " 人・出席予定 " + attending + " 人）"));
+		}
+		// R-7（D-49）: 活動の日付・時刻と、予約がずれている。予約は自動では直さない
+		repository.activitySchedule(activityId)
+			.filter(s -> !s.on().equals(on) || !s.start().equals(start) || !s.end().equals(end))
+			.ifPresent(s -> list.add(new Warning("SCHEDULE_MISMATCH", "活動の日付・時刻とずれています（活動: " + DAY.format(s.on())
+					+ " " + s.start() + "〜" + s.end() + "／予約: " + DAY.format(on) + " " + start + "〜" + end + "）")));
+		return list;
+	}
+
+	private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("MM/dd");
 
 	/** 登録（D-39）。中止の活動には作れない。有効な予約がもうあれば断る（D-41） */
 	@Transactional
@@ -97,7 +156,7 @@ public class ReservationService {
 	}
 
 	public Reservation get(long id) {
-		return repository.find(id).orElseThrow(() -> ApiException.notFound(WHAT));
+		return withWarnings(repository.find(id).orElseThrow(() -> ApiException.notFound(WHAT)));
 	}
 
 	/**
