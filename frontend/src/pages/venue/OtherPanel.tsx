@@ -171,7 +171,7 @@ export function OtherPanel({ rooms, item, onChanged, onDirtyChange }: Props) {
       {err('label')}
       <div className="actions">
         <button type="button" className="btn main" disabled={busy || !dirty} onClick={save}>
-          {item ? '保存' : '記録する'}
+          {item ? '保存' : '追加する'}
         </button>
         {item && (
           <button type="button" className="btn danger" disabled={busy} onClick={remove}>

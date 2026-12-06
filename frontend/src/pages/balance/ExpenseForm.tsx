@@ -109,7 +109,7 @@ export function ExpenseForm({ draft, busy, onChange, onSave, onCancel }: Props) 
       </div>
       <div className="expense-actions">
         <button type="submit" className="btn main" disabled={busy}>
-          {editing ? '直して保存' : '経費に追加'}
+          {editing ? '保存' : '追加する'}
         </button>{' '}
         <button type="button" className="btn quiet" disabled={busy} onClick={onCancel}>
           やめる
