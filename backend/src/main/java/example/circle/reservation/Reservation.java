@@ -12,6 +12,10 @@ public record Reservation(long id, long roomId, String roomName, long activityId
 		LocalDate reservedOn, LocalTime startTime, LocalTime endTime, ReservationStatus status, int fee, int version,
 		List<Warning> warnings) {
 
+	public Reservation {
+		warnings = List.copyOf(warnings);
+	}
+
 	public Reservation withWarnings(List<Warning> list) {
 		return new Reservation(id, roomId, roomName, activityId, activityTitle, reservedOn, startTime, endTime, status, fee,
 				version, list);

@@ -9,8 +9,19 @@ import java.util.List;
  */
 public record DayAvailability(LocalDate date, List<RoomDay> rooms) {
 
+	public DayAvailability {
+		rooms = List.copyOf(rooms);
+	}
+
 	public record RoomDay(Reservation.Room room, List<Reservation> own, List<OtherReservation> other,
 			List<ClosedDay> closed) {
+
+		public RoomDay {
+			own = List.copyOf(own);
+			other = List.copyOf(other);
+			closed = List.copyOf(closed);
+		}
+
 	}
 
 }
