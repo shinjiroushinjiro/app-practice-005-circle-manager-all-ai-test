@@ -2,6 +2,7 @@ package example.circle.task;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -14,6 +15,10 @@ import org.springframework.stereotype.Repository;
  */
 @Repository
 public class PrepTaskRepository {
+
+	/** 未完了の準備がある活動と、その未完了の数 */
+	public record OpenPrep(long activityId, LocalDate heldOn, String title, int openCount) {
+	}
 
 	private static final String COLUMNS = "id, activity_id, content, done, version";
 
@@ -28,6 +33,23 @@ public class PrepTaskRepository {
 		return jdbc.sql("SELECT " + COLUMNS + " FROM prep_tasks WHERE activity_id = :activityId ORDER BY id")
 			.param("activityId", activityId)
 			.query(PrepTaskRepository::map)
+			.list();
+	}
+
+	/** 日付が from 〜 to（両方を含む）の、中止でない活動で、未完了の準備があるもの。日付の近い順（D-31） */
+	public List<OpenPrep> openPrepBetween(LocalDate from, LocalDate to) {
+		return jdbc.sql("""
+				SELECT a.id, a.held_on, a.title, count(*) AS open_count
+				FROM activities a
+				JOIN prep_tasks p ON p.activity_id = a.id
+				WHERE NOT a.cancelled AND NOT p.done AND a.held_on BETWEEN :from AND :to
+				GROUP BY a.id
+				ORDER BY a.held_on, a.start_time, a.id
+				""")
+			.param("from", from)
+			.param("to", to)
+			.query((rs, n) -> new OpenPrep(rs.getLong("id"), rs.getObject("held_on", LocalDate.class),
+					rs.getString("title"), rs.getInt("open_count")))
 			.list();
 	}
 

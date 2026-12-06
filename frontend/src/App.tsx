@@ -1,7 +1,7 @@
 // 上のタブ 5 つ（screen-design.md の案 2）。今動くのは活動・メンバー・会費で、ほかは機能の PR で足す。
 // タブを切り替えても、書きかけの内容が消えないように、どのタブも隠すだけにする。
 // どのタブでも、上に「気をつけること」の帯を出す（H-2、#41）。
-import { useState, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import { NoticeBar } from './components/NoticeBar';
 import { ActivitiesPage } from './pages/activities/ActivitiesPage';
 import { FeesPage } from './pages/fees/FeesPage';
@@ -15,6 +15,10 @@ export function App() {
   const [tab, setTab] = useState<Tab>('活動');
   // 「気をつけること」から会費のタブのその月へ移る合図。n は同じ月をもう一度押した時も移るため
   const [feeJump, setFeeJump] = useState<{ month: string; n: number } | null>(null);
+  // 「気をつけること」から活動のタブのその活動へ移る合図（同じ活動をもう一度押した時も移るため n を持つ）
+  const [activityJump, setActivityJump] = useState<{ id: number; n: number } | null>(null);
+  // 活動のタブに書きかけがあるか（活動のタブが書き込む）
+  const activitiesDirty = useRef(false);
 
   // 左右の矢印（端では反対の端へ）・Home・End でタブを切り替え、その場所へ入力の位置も動かす
   function moveByKey(e: KeyboardEvent<HTMLDivElement>) {
@@ -64,12 +68,18 @@ export function App() {
           setTab('会費');
           setFeeJump((j) => ({ month, n: (j?.n ?? 0) + 1 }));
         }}
+        onOpenActivity={(id) => {
+          // 書きかけがあれば、タブを切り替える前に確かめる（やめた時に、見ていたタブに残るため）
+          if (activitiesDirty.current && !window.confirm('保存していない変更があります。捨てて移りますか？')) return;
+          setTab('活動');
+          setActivityJump((j) => ({ id, n: (j?.n ?? 0) + 1 }));
+        }}
       />
       <main>
         {TABS.map((t) => (
           <div key={t} role="tabpanel" id={`panel-${t}`} aria-labelledby={`tab-${t}`} hidden={t !== tab}>
             {t === '活動' ? (
-              <ActivitiesPage active={tab === '活動'} />
+              <ActivitiesPage active={tab === '活動'} jump={activityJump} dirtyRef={activitiesDirty} />
             ) : t === 'メンバー' ? (
               <MembersPage active={tab === 'メンバー'} />
             ) : t === '会費' ? (

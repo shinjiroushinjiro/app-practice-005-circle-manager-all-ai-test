@@ -1,5 +1,6 @@
 package example.circle.task;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -17,6 +18,9 @@ import example.circle.common.ApiException;
 @Service
 public class PrepTaskService {
 
+	/** 帯に出すのは、今日から何日後までの活動か（D-31） */
+	static final int UPCOMING_DAYS = 7;
+
 	private final PrepTaskRepository repository;
 
 	public PrepTaskService(PrepTaskRepository repository) {
@@ -31,6 +35,15 @@ public class PrepTaskService {
 			throw ApiException.notFound("活動");
 		}
 		return tasks;
+	}
+
+	/**
+	 * 帯（H-2）に出す、近い活動の未完了の準備（D-31）。today から 7 日後まで（両方の日を含む）、中止でない活動だけ。
+	 * 呼ぶ側のトランザクションの中で呼べば、会費の数と同じ時点のデータから作られる。
+	 */
+	@Transactional(readOnly = true)
+	public List<PrepTaskRepository.OpenPrep> upcomingOpen(LocalDate today) {
+		return repository.openPrepBetween(today, today.plusDays(UPCOMING_DAYS));
 	}
 
 	@Transactional
