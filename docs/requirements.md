@@ -400,7 +400,6 @@ erDiagram
 | DB | PostgreSQL（Docker） | 18.7（18 の最新）。digest で固定。19.0 は Flyway 12.11.0 が確かめていないので見送った（下の例外） | 「重なりを断る」決まりと、同時に届いた保存を正しく扱える |
 | テスト | Vitest / @vitest/coverage-v8 | 5.1.2 | 画面のテスト。3.2 の計算例をそのまま使う |
 | テスト | @playwright/test | 1.65.2 | 画面から DB までのテスト |
-| テスト | jsdom / @testing-library/react・user-event・jest-dom | 31.0.1 / 16.3.3・14.6.14・8.0.0 | テストの中で画面を動かす |
 | CI | GitHub Actions | Action は SHA で固定 | `check` が緑でないと main にマージできない |
 
 **版の決め方の例外（2026-12-04 にユーザーが承認。#13）**
@@ -410,7 +409,7 @@ erDiagram
 
 比べた案: 画面だけ（ブラウザの保存領域、004 の形）は作りやすいが、お金の記録を 2 つのタブで壊しやすく、データの取り出しも難しい。今回は記録の正確さが一番なので、DB を使う。
 
-### 6.2 ディレクトリ構成（段階 1 の最初のコードの PR で作る）
+### 6.2 ディレクトリ構成
 ```text
 app-practice-005-circle-manager-all-ai-test/   … 手元のフォルダー名は、まだ app-practice-005-new-app（後で変える。#16）
 ├── .github/
