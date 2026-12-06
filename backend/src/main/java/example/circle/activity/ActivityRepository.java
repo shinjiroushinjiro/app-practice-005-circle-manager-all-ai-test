@@ -21,7 +21,9 @@ public class ActivityRepository {
 	private static final String SELECT = """
 			SELECT a.id, a.held_on, a.start_time, a.end_time, a.category, a.title, a.content, a.cancelled, a.version,
 			       count(t.id) AS target_count,
-			       count(t.id) FILTER (WHERE t.absent) AS absent_count
+			       count(t.id) FILTER (WHERE t.absent) AS absent_count,
+			       (SELECT count(*) FROM prep_tasks p WHERE p.activity_id = a.id) AS task_count,
+			       (SELECT count(*) FROM prep_tasks p WHERE p.activity_id = a.id AND NOT p.done) AS open_task_count
 			FROM activities a
 			LEFT JOIN attendances t ON t.activity_id = a.id
 			""";
@@ -112,7 +114,7 @@ public class ActivityRepository {
 			.update();
 	}
 
-	/** 版の番号が合うときだけ消す（出欠も一緒に消える）。消した数を返す */
+	/** 版の番号が合うときだけ消す（出欠・準備タスクも一緒に消える）。消した数を返す */
 	public int delete(long id, int version) {
 		return jdbc.sql("DELETE FROM activities WHERE id = :id AND version = :version")
 			.param("id", id)
@@ -126,7 +128,8 @@ public class ActivityRepository {
 		return new Activity(rs.getLong("id"), rs.getObject("held_on", LocalDate.class),
 				rs.getObject("start_time", LocalTime.class), rs.getObject("end_time", LocalTime.class),
 				ActivityCategory.valueOf(rs.getString("category")), rs.getString("title"), rs.getString("content"),
-				rs.getBoolean("cancelled"), rs.getInt("version"), target, absent, target - absent);
+				rs.getBoolean("cancelled"), rs.getInt("version"), target, absent, target - absent,
+				rs.getInt("task_count"), rs.getInt("open_task_count"));
 	}
 
 }

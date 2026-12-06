@@ -48,6 +48,10 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 .ok { color: #2f5f2f; font-size: 14px; margin-left: 8px; }
 .box { border: 1px solid var(--line); border-radius: 4px; padding: 8px 10px; margin-top: 14px; }
 .box h3 { font-size: 14px; margin: 0 0 6px; }
+.tasks { list-style: none; margin: 0 0 8px; padding: 0; }
+.task { padding: 3px 0; }
+.task label { display: inline-block; margin: 0 8px 0 0; }
+.task .done { color: var(--gray); text-decoration: line-through; }
 .note { color: var(--gray); font-size: 13px; margin-top: 4px; }
 h2 { font-size: 17px; margin: 0 0 6px; }
 label { display: block; font-size: 13px; color: #555; margin-top: 8px; }

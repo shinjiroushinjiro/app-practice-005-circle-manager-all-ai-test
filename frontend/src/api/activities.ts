@@ -24,6 +24,8 @@ export type Activity = {
   targetCount: number; // 対象者
   absentCount: number; // 欠席
   attendingCount: number; // 出席予定（対象者 − 欠席）
+  taskCount: number; // 準備タスクの数
+  openTaskCount: number; // そのうち未完了
 };
 
 export type Attendance = { memberId: number; name: string; memberStatus: MemberStatus; absent: boolean };

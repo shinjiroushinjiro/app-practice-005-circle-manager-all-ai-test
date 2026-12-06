@@ -1,6 +1,7 @@
 import { CATEGORY_LABEL, hhmm, type Activity } from '../../api/activities';
 import { formatDay } from '../../format';
 import { isPast } from './isPast';
+import { prepLabel } from './prep';
 
 type ListProps = {
   list: Activity[] | null;
@@ -41,7 +42,7 @@ export function ActivityList({ list, listError, selectedId, onSelect, onRetry }:
             <small>
               {a.cancelled
                 ? '中止'
-                : `${CATEGORY_LABEL[a.category]}・出席予定 ${a.attendingCount} 人／欠席 ${a.absentCount} 人${isPast(a) ? '・過ぎた' : ''}`}
+                : `${CATEGORY_LABEL[a.category]}・出席予定 ${a.attendingCount} 人／欠席 ${a.absentCount} 人${isPast(a) ? '・過ぎた' : ''}${prepLabel(a) ? `・${prepLabel(a)}` : ''}`}
             </small>
           </button>
         </li>
