@@ -256,6 +256,17 @@ class ActivityApiTests {
 	}
 
 	@Test
+	void 退会した人の欠席は_過去の活動なら変えられ_まだ来ていない活動は断る_5章() {
+		long a = member("架空 一郎", today.minusMonths(1));
+		long past = activity(today.minusDays(1)).at("/activity/id").asLong();
+		long future = activity(today.plusDays(7)).at("/activity/id").asLong();
+		status(a, "LEFT");
+
+		assertThat(absent(past, a, true)).hasStatus(200); // 過去の行は残っているので、変えられる
+		assertThat(absent(future, a, true)).hasStatus(409); // 対象から外れているので、断る
+	}
+
+	@Test
 	void 入会日を後ろへ直すとその前のまだ来ていない活動から外れる() {
 		long a = member("架空 一郎", today.minusMonths(1));
 		long soon = activity(today.plusDays(1)).at("/activity/id").asLong();
