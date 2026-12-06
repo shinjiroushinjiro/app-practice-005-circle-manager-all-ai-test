@@ -77,6 +77,11 @@ export function App() {
           setTab('活動');
           setActivityJump((j) => ({ id, n: (j?.n ?? 0) + 1 }));
         }}
+        onOpenVenue={(activityId) => {
+          if (activitiesDirty.current && !window.confirm('保存していない変更があります。捨てて移りますか？')) return;
+          setTab('会場');
+          setVenueJump((j) => ({ activityId, n: (j?.n ?? 0) + 1 }));
+        }}
       />
       <main>
         {TABS.map((t) => (

@@ -238,5 +238,6 @@ test('予約がある活動は消せない（D-42）', async ({ page, request })
   page.once('dialog', (d) => void d.accept());
   await page.getByRole('button', { name: 'この活動を消す' }).click();
   await expect(page.getByRole('alert').filter({ hasText: '予約があるので消せません' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /架空の消したい会/ })).toBeVisible();
+  // 活動の一覧に残っている（帯にも、申請中の予約として同じ題名が出るので、一覧の中で探す）
+  await expect(page.getByRole('region', { name: '活動の一覧' }).getByRole('button', { name: /架空の消したい会/ })).toBeVisible();
 });

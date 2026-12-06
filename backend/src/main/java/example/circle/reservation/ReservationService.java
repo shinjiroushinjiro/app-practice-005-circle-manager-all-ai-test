@@ -7,6 +7,7 @@ import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
@@ -29,6 +30,11 @@ public class ReservationService {
 
 	public ReservationService(ReservationRepository repository) {
 		this.repository = repository;
+	}
+
+	/** 申請中のままの予約の数と、一番早い予約（「気をつけること」の帯。H-2・D-53） */
+	public Optional<ReservationRepository.PendingSummary> pendingSummary() {
+		return repository.pendingSummary();
 	}
 
 	public List<Reservation.Room> rooms() {

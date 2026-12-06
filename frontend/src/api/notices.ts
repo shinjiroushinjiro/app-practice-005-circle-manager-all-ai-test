@@ -3,10 +3,11 @@ import { request } from './client';
 
 /**
  * UNPAID_FEES（会費の未払い。month・count）と UPCOMING_PREP（近い活動の未完了の準備。activityId・heldOn・title・count。D-31）。
- * 使わない欄は null。段階 3 で予約を足す。知らない種類は画面に出さない
+ * PENDING_RESERVATIONS（申請中のままの予約。count = 申請中の数、activityId・title・heldOn = 一番早い予約の活動と日付。D-53）。
+ * 使わない欄は null。知らない種類は画面に出さない
  */
 export type Notice = {
-  kind: 'UNPAID_FEES' | 'UPCOMING_PREP' | (string & {});
+  kind: 'UNPAID_FEES' | 'UPCOMING_PREP' | 'PENDING_RESERVATIONS' | (string & {});
   month: string | null;
   count: number;
   activityId: number | null;

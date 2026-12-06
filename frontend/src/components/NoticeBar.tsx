@@ -1,5 +1,5 @@
 // 「気をつけること」の帯（H-2）。どのタブでも上に出す。#41
-// 押すと、その画面（会費のタブのその月・活動のタブのその活動）へ移る。どこかで保存した時・タブを移った時・ウィンドウに戻った時に読み直す。
+// 押すと、その画面（会費のタブのその月・活動のタブのその活動・会場のタブのその予約）へ移る。どこかで保存した時・タブを移った時・ウィンドウに戻った時に読み直す。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiFailure, NETWORK_MESSAGE, onDataChanged } from '../api/client';
 import { getNotices, type Notice } from '../api/notices';
@@ -12,9 +12,11 @@ type Props = {
   onOpenFees: (month: string) => void;
   /** 近い活動の未完了の準備を押した時（活動のタブでその活動を選ぶ） */
   onOpenActivity: (activityId: number) => void;
+  /** 申請中の予約を押した時（会場のタブで、その活動の予約を開く） */
+  onOpenVenue: (activityId: number) => void;
 };
 
-export function NoticeBar({ tab, onOpenFees, onOpenActivity }: Props) {
+export function NoticeBar({ tab, onOpenFees, onOpenActivity, onOpenVenue }: Props) {
   // items: 最後に読めた知らせ（null はまだ 1 回も読めていない）。読み直しに失敗しても消さない（見落としを防ぐ。レビューの指摘）
   const [items, setItems] = useState<Notice[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -59,6 +61,14 @@ export function NoticeBar({ tab, onOpenFees, onOpenActivity }: Props) {
           return (
             <button key={`${n.kind}-${id}`} type="button" className="notice" onClick={() => onOpenActivity(id)}>
               {formatDay(n.heldOn)} {n.title}の準備 未完了 <span className="red">{n.count} 件</span>
+            </button>
+          );
+        }
+        if (n.kind === 'PENDING_RESERVATIONS' && n.activityId !== null && n.heldOn !== null) {
+          const id = n.activityId;
+          return (
+            <button key={n.kind} type="button" className="notice" onClick={() => onOpenVenue(id)}>
+              申請中の予約 <span className="red">{n.count} 件</span>（一番早い予約: {formatDay(n.heldOn)} {n.title}）
             </button>
           );
         }
