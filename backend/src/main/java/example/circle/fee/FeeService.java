@@ -15,6 +15,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import example.circle.balance.BalanceRepository;
+import example.circle.balance.OpeningBalance;
 import example.circle.common.ApiException;
 import example.circle.common.TimeConfig;
 
@@ -32,8 +34,11 @@ public class FeeService {
 
 	private final Clock clock;
 
-	public FeeService(FeeRepository repository, Clock clock) {
+	private final BalanceRepository balance;
+
+	public FeeService(FeeRepository repository, BalanceRepository balance, Clock clock) {
 		this.repository = repository;
+		this.balance = balance;
 		this.clock = clock;
 	}
 
@@ -100,6 +105,13 @@ public class FeeService {
 		}
 		if (req.receivedOn().getYear() < MIN_YEAR) {
 			throw ApiException.invalidField("receivedOn", "受け取った日は " + MIN_YEAR + " 年以降にしてください");
+		}
+		// 初期残高の月より前の日付は、残高と 2 重に数えるので断る（D-11。残高が未登録なら問わない）
+		balance.lockOpeningCheck(); // 初期残高の変更と同時でも、順に確かめる
+		OpeningBalance opening = balance.opening();
+		if (opening.registered() && req.receivedOn().isBefore(opening.startMonth().atDay(1))) {
+			throw ApiException.invalidField("receivedOn", "初期残高の月（" + opening.startMonth().getYear() + "年"
+					+ opening.startMonth().getMonthValue() + "月）より前の日付は入れられません");
 		}
 		if (!repository.memberExists(req.memberId())) {
 			throw ApiException.notFound("メンバー");
