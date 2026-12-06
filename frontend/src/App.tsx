@@ -3,7 +3,7 @@
 // どのタブでも、上に「気をつけること」の帯を出す（H-2、#41）。
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { NoticeBar } from './components/NoticeBar';
-import { BalancePage } from './pages/balance/BalancePage';
+import { BalancePage, type ExpensePrefill } from './pages/balance/BalancePage';
 import { ActivitiesPage } from './pages/activities/ActivitiesPage';
 import { FeesPage } from './pages/fees/FeesPage';
 import { MembersPage } from './pages/members/MembersPage';
@@ -21,6 +21,9 @@ export function App() {
   const [activityJump, setActivityJump] = useState<{ id: number; n: number } | null>(null);
   // 活動の詳細の「会場の箱」から会場のタブのその予約へ移る合図
   const [venueJump, setVenueJump] = useState<{ activityId: number; n: number } | null>(null);
+  const [expenseJump, setExpenseJump] = useState<ExpensePrefill | null>(null);
+  // 収支のタブに書きかけがあるか（収支のタブが書き込む）
+  const balanceDirty = useRef(false);
   // 活動のタブに書きかけがあるか（活動のタブが書き込む）
   const activitiesDirty = useRef(false);
 
@@ -103,9 +106,24 @@ export function App() {
             ) : t === '会費' ? (
               <FeesPage active={tab === '会費'} jump={feeJump} />
             ) : t === '会場' ? (
-              <VenuePage active={tab === '会場'} jump={venueJump} />
+              <VenuePage
+                active={tab === '会場'}
+                jump={venueJump}
+                onAddExpense={(r) => {
+                  // 収支のタブに書きかけがあれば、タブを移る前に確かめる（やめた時に、見ていたタブに残るため）
+                  if (balanceDirty.current && !window.confirm('収支のタブに書きかけの入力があります。捨てて、この予約を経費に入れますか？')) return;
+                  setTab('収支');
+                  setExpenseJump((j) => ({
+                    reservationId: r.id,
+                    spentOn: r.reservedOn,
+                    amount: r.fee,
+                    memo: `${r.activityTitle}（${r.roomName}）`,
+                    n: (j?.n ?? 0) + 1,
+                  }));
+                }}
+              />
             ) : t === '収支' ? (
-              <BalancePage active={tab === '収支'} />
+              <BalancePage active={tab === '収支'} prefill={expenseJump} dirtyRef={balanceDirty} />
             ) : (
               <p className="soon">「{t}」は準備中です（段階 1〜3 の順に作ります）。</p>
             )}

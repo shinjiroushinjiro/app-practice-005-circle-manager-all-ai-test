@@ -57,6 +57,8 @@ type Props = {
   active: boolean;
   /** 活動の詳細の「会場の箱」から来た合図（n は同じ活動をもう一度押した時も動くため） */
   jump: { activityId: number; n: number } | null;
+  /** 確定の予約の「経費に入れる」を押した時（収支のタブで、入った状態の経費の登録を開く。E-2） */
+  onAddExpense: (r: Reservation) => void;
 };
 
 const messageOf = (e: unknown): string => (e instanceof ApiFailure ? e.message : NETWORK_MESSAGE);
@@ -68,7 +70,7 @@ const formOf = (r: Reservation): Form => ({
   endTime: hhmm(r.endTime),
 });
 
-export function VenuePage({ active, jump }: Props) {
+export function VenuePage({ active, jump, onAddExpense }: Props) {
   const [month, setMonth] = useState(() => monthOf(todayInTokyo()));
   const [rooms, setRooms] = useState<Room[]>([]);
   const [list, setList] = useState<Reservation[] | null>(null);
@@ -521,6 +523,21 @@ export function VenuePage({ active, jump }: Props) {
               <span className="ok" role="status">
                 {done}
               </span>
+            )}
+            {current && current.status === 'CONFIRMED' && (
+              <div className="box">
+                <h3>経費</h3>
+                <div className="actions">
+                  <button type="button" className="btn" disabled={busy || dirty} onClick={() => onAddExpense(current)}>
+                    経費に入れる
+                  </button>
+                </div>
+                <p className="gray">
+                  {dirty
+                    ? '経費に入れる前に、書いた内容を保存するか、一覧から選び直してください。'
+                    : `収支のタブで、利用日・施設利用料・${formatYen(current.fee)} が入った経費の登録が開きます。直してから保存できます。`}
+                </p>
+              </div>
             )}
             {current && nextStatuses(current.status).length > 0 && (
               <div className="box">

@@ -14,6 +14,7 @@ describe('toFailure', () => {
     expect(toFailure(409, { code: 'STALE', message: 'x' }).kind).toBe('stale');
     expect(toFailure(404, { code: 'NOT_FOUND', message: 'x' }).kind).toBe('notFound');
     expect(toFailure(409, { code: 'RULE', message: 'x' }).kind).toBe('rule');
+    expect(toFailure(409, { code: 'DUPLICATE_EXPENSE', message: 'x' }).kind).toBe('duplicate');
     expect(toFailure(413, { code: 'TOO_LARGE', message: '送る内容が大きすぎます' }).message).toBe('送る内容が大きすぎます');
     expect(toFailure(413, { code: 'TOO_LARGE', message: 'x' }).kind).toBe('rule');
     expect(toFailure(411, { code: 'LENGTH_REQUIRED', message: 'x' }).kind).toBe('rule');

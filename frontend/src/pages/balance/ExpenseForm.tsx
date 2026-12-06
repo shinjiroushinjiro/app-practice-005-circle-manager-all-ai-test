@@ -5,6 +5,8 @@ import { MEMO_MAX } from './validate';
 /** 書きかけの経費。id が null なら新しい経費、あれば直している経費（version は読んだ時の版） */
 export type ExpenseDraft = {
   id: number | null;
+  /** 会場の「経費に入れる」から開いた時の予約（E-2）。新しい経費の登録の時だけ */
+  reservationId: number | null;
   version: number;
   spentOn: string;
   category: ExpenseCategory;
@@ -34,6 +36,9 @@ export function ExpenseForm({ draft, busy, onChange, onSave, onCancel }: Props) 
       }}
     >
       <h4>{editing ? '経費を直す' : '経費を足す'}</h4>
+      {draft.reservationId !== null && (
+        <p className="note">会場の予約から入れています。実際に払った額と違えば、直してから保存してください（延長・キャンセル料など）。</p>
+      )}
       <div className="expense-fields">
         <div>
           <label htmlFor="expense-date">日付（必須）</label>

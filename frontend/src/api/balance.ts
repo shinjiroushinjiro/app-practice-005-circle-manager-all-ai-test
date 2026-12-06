@@ -62,7 +62,9 @@ export type ExpenseInput = { spentOn: string; category: ExpenseCategory; amount:
 export const getExpenses = (month: string) =>
   request<Expense[]>('GET', `/api/expenses?month=${encodeURIComponent(month)}`);
 
-export const createExpense = (input: ExpenseInput) => request<Expense>('POST', '/api/expenses', input);
+/** 経費の登録。reservationId は会場の「経費に入れる」（E-2）の時だけ。confirmDuplicate は「それでも入れる」と確かめた印（D-57） */
+export const createExpense = (input: ExpenseInput, reservationId?: number, confirmDuplicate?: boolean) =>
+  request<Expense>('POST', '/api/expenses', { ...input, reservationId, confirmDuplicate });
 
 export const updateExpense = (id: number, input: ExpenseInput, version: number) =>
   request<Expense>('PUT', `/api/expenses/${id}`, { ...input, version });

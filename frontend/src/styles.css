@@ -163,5 +163,6 @@ table.participation caption { text-align: left; caption-side: bottom; }
 .expense-form h4 { margin: 0 0 4px; font-size: 14px; }
 .expense-fields { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: flex-start; }
 .expense-actions { margin-top: 8px; }
+#expense-memo { width: min(100%, 26em); min-width: 14em; }
 .linklike { border: 0; background: none; color: var(--blue); text-decoration: underline; padding: 0; font: inherit; cursor: pointer; }
 @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }

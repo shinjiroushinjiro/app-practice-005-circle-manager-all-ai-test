@@ -101,6 +101,10 @@ test('全部の画面の写真を撮る', async ({ page, request }) => {
   // 「その日の空き」の表が読み込まれてから撮る（読み込み前に撮ると、下が切れた写真になる）
   await expect(page.getByTestId('day-table').getByRole('listitem')).toHaveCount(4);
   await shot(page, '6b-会場-予約を選んだ');
+  // 確定にすると「経費に入れる」の箱が出る（E-2）。確定の写真を撮ったら、申請中に戻せないので、最後に残す写真は上の 6b
+  await page.getByRole('region', { name: '予約の詳細' }).getByRole('button', { name: /確定/ }).click();
+  await expect(page.getByRole('button', { name: '経費に入れる' })).toBeVisible();
+  await shot(page, '6b2-会場-確定した予約（経費に入れる）');
   await venueList.getByRole('button', { name: '＋ 追加' }).click();
   await shot(page, '6c-会場-追加の欄');
   await page.getByRole('region', { name: '予約の詳細' }).getByLabel('他団体の予約').check();
