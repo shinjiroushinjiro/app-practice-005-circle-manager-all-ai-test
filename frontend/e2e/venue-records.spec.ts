@@ -24,7 +24,7 @@ async function addOther(page: Page, opts: { room?: string; start: string; end: s
   await detail(page).getByLabel('開始（15 分ごと）').fill(opts.start);
   await detail(page).getByLabel('終了').fill(opts.end);
   if (opts.label) await detail(page).getByLabel(/^団体名・メモ/).fill(opts.label);
-  await detail(page).getByRole('button', { name: '記録する' }).click();
+  await detail(page).getByRole('button', { name: '追加する', exact: true }).click();
 }
 
 test('他団体の予約を記録すると、一覧に「他団体」で並び、開き直しても残る（R-3）', async ({ page }) => {
@@ -77,7 +77,7 @@ test('他団体の予約の入力の間違いは、送らずに欄の近くに�
   await detail(page).getByLabel('開始（15 分ごと）').fill('15:00');
   await detail(page).getByLabel('終了').fill('13:00');
   await detail(page).getByLabel(/^団体名・メモ/).fill('あ'.repeat(31));
-  await detail(page).getByRole('button', { name: '記録する' }).click();
+  await detail(page).getByRole('button', { name: '追加する', exact: true }).click();
   await expect(detail(page).getByText('部屋を選んでください')).toBeVisible();
   await expect(detail(page).getByText('日付を入れてください')).toBeVisible();
   await expect(detail(page).getByText('終了は、開始より後にしてください')).toBeVisible();
@@ -92,20 +92,20 @@ test('利用不可日を、全部の部屋・1 つの部屋で記録し、同じ
   await startAdd(page, '施設の利用不可日');
   await detail(page).getByLabel('日付（必須）').fill(day);
   await detail(page).getByLabel(/^理由/).fill('架空の年末点検');
-  await detail(page).getByRole('button', { name: '記録する' }).click();
+  await detail(page).getByRole('button', { name: '追加する', exact: true }).click();
   await expect(list(page).getByRole('button', { name: /全部の部屋/ })).toContainText('利用不可・架空の年末点検');
   await page.screenshot({ path: 'test-results/venue-closed.png', fullPage: true });
 
   // 同じ日・同じ範囲（全部）をもう一度
   await startAdd(page, '施設の利用不可日');
   await detail(page).getByLabel('日付（必須）').fill(day);
-  await detail(page).getByRole('button', { name: '記録する' }).click();
+  await detail(page).getByRole('button', { name: '追加する', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('もう記録されています');
   await expect(detail(page).getByLabel('日付（必須）')).toHaveValue(day); // 入力は残る
 
   // 範囲が違えば入る
   await detail(page).getByLabel('範囲').selectOption({ label: '多目的室だけ' });
-  await detail(page).getByRole('button', { name: '記録する' }).click();
+  await detail(page).getByRole('button', { name: '追加する', exact: true }).click();
   await expect(list(page).getByRole('button', { name: /多目的室/ })).toContainText('利用不可');
 
   page.once('dialog', (d) => void d.accept());
@@ -119,7 +119,7 @@ test('利用不可日の日付が空なら、送らずに断る', async ({ page 
   await openVenue(page);
   await startAdd(page, '施設の利用不可日');
   await detail(page).getByLabel(/^理由/).fill('架空の点検');
-  await detail(page).getByRole('button', { name: '記録する' }).click();
+  await detail(page).getByRole('button', { name: '追加する', exact: true }).click();
   await expect(detail(page).getByText('日付を入れてください')).toBeVisible();
 });
 
@@ -133,7 +133,7 @@ test('一覧は日付と時刻の順で、同じ日は利用不可日が先頭�
   await expect(detail(page).getByRole('heading', { name: '他団体の予約の記録' })).toBeVisible();
   await startAdd(page, '施設の利用不可日');
   await detail(page).getByLabel('日付（必須）').fill(day);
-  await detail(page).getByRole('button', { name: '記録する' }).click();
+  await detail(page).getByRole('button', { name: '追加する', exact: true }).click();
   await expect(list(page).getByRole('button', { name: /利用不可/ })).toBeVisible();
 
   const rows = await list(page).getByRole('button').allTextContents();

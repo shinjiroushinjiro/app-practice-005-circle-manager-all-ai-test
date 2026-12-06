@@ -143,7 +143,7 @@ export function ClosedPanel({ rooms, item, onChanged, onDirtyChange }: Props) {
           )}
           <div className="actions">
             <button type="button" className="btn main" disabled={busy || !dirty} onClick={save}>
-              記録する
+              追加する
             </button>
             {dirty && !busy && <span className="yellow">保存していない変更があります</span>}
             {busy && <span className="gray">送っています…</span>}

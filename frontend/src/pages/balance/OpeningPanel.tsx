@@ -85,7 +85,7 @@ export function OpeningPanel({ opening, draft, busy, onStart, onChange, onSave, 
           : 'この月より前の日付の会費・経費は入れられません。後から変えると、すべての月の繰越が変わります。'}
       </p>
       <button type="submit" className="btn main" disabled={busy}>
-        {opening.registered ? '直して保存' : '登録する'}
+        {opening.registered ? '保存' : '登録する'}
       </button>{' '}
       <button type="button" className="btn quiet" disabled={busy} onClick={onCancel}>
         やめる

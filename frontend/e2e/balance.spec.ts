@@ -22,7 +22,7 @@ async function addExpenseByUi(page: Page, category: string, amount: string, memo
   await page.getByLabel('区分（必須）').selectOption({ label: category });
   await page.getByLabel('金額（円・必須）').fill(amount);
   if (memo) await page.getByLabel(/^メモ/).fill(memo);
-  await page.getByRole('button', { name: '経費に追加' }).click();
+  await page.getByRole('button', { name: '追加する', exact: true }).click();
 }
 
 async function registerOpeningByApi(request: APIRequestContext, startMonth: string, amount: number) {
@@ -66,7 +66,7 @@ test('経費を足し・直し・消すと、カードと内訳がすぐ変わ�
   // 直す
   await balance(page).getByRole('button', { name: /書籍代 7,000 円 の経費を直す/ }).click();
   await page.getByLabel('金額（円・必須）').fill('8000');
-  await page.getByRole('button', { name: '直して保存' }).click();
+  await page.getByRole('button', { name: '保存', exact: true }).click();
   await expect(card(page, '支出')).toContainText('25,000 円');
 
   // 消す（確認で「いいえ」なら残る）
@@ -99,7 +99,7 @@ test('入力の間違いは、保存の前に理由を出す。初期残高の�
   await balance(page).getByRole('button', { name: '＋ 経費を足す' }).click();
   await page.getByLabel('金額（円・必須）').fill('0');
   await page.getByLabel('日付（必須）').fill(`${Number(thisMonth().slice(0, 4)) - 1}-01-05`);
-  await page.getByRole('button', { name: '経費に追加' }).click();
+  await page.getByRole('button', { name: '追加する', exact: true }).click();
   await expect(page.locator('#expense-amount-err')).toHaveText('金額は 1〜1,000,000 円です');
   await expect(page.locator('#expense-date-err')).toContainText('より前の日付は入れられません');
   await expect(page.getByLabel('金額（円・必須）')).toHaveAttribute('aria-invalid', 'true');
@@ -147,7 +147,7 @@ test('他の画面で経費が消されていたら、直そうとした時に�
   await balance(page).getByRole('button', { name: /の経費を直す/ }).click();
   expect((await request.delete(`/api/expenses/${created.id}`)).status()).toBe(204); // 別のウィンドウで消した
   await page.getByLabel('金額（円・必須）').fill('500');
-  await page.getByRole('button', { name: '直して保存' }).click();
+  await page.getByRole('button', { name: '保存', exact: true }).click();
   const alert = balance(page).getByRole('alert');
   await expect(alert).toContainText('見つかりません');
   await alert.getByRole('button', { name: '読み直す' }).click();
@@ -167,12 +167,12 @@ test('古い画面で保存しようとしたら断り、入力は残る。通�
   });
   expect(other.status()).toBe(200); // 別のウィンドウで直した（版が進む）
   await page.getByLabel('金額（円・必須）').fill('500');
-  await page.getByRole('button', { name: '直して保存' }).click();
+  await page.getByRole('button', { name: '保存', exact: true }).click();
   await expect(balance(page).getByRole('alert')).toContainText('他の画面で変わりました');
 
   // 通信が切れた時: 帯に理由を出し、書きかけは残す
   await page.route('**/api/expenses/*', (route) => route.abort());
-  await page.getByRole('button', { name: '直して保存' }).click();
+  await page.getByRole('button', { name: '保存', exact: true }).click();
   await expect(balance(page).getByRole('alert')).toContainText('サーバーにつながりませんでした');
   await expect(page.getByLabel('金額（円・必須）')).toHaveValue('500');
 });

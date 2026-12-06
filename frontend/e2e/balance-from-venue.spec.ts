@@ -52,7 +52,7 @@ test('確定の予約の「経費に入れる」で、収支のタブに入っ�
 
   // 実際に払った額が違えば、直してから保存できる（D-8）
   await form.getByLabel('金額（円・必須）').fill('650');
-  await form.getByRole('button', { name: '経費に追加' }).click();
+  await form.getByRole('button', { name: '追加する', exact: true }).click();
   await expect(balance(page).getByRole('status')).toContainText('650 円');
   await expect(balance(page).locator('.card', { hasText: '支出' })).toContainText('650 円');
   await expect(balance(page).getByText('（会場の予約から）')).toBeVisible();
@@ -62,7 +62,7 @@ test('2 回目は「もう入れてあります」と確かめる。やめれば
   await reserve(request, '架空の会場の会', true);
   await openReservation(page, '架空の会場の会');
   await detail(page).getByRole('button', { name: '経費に入れる' }).click();
-  await page.getByRole('button', { name: '経費に追加' }).click();
+  await page.getByRole('button', { name: '追加する', exact: true }).click();
   await expect(balance(page).getByRole('status')).toContainText('を足しました');
 
   await page.getByRole('tab', { name: '会場' }).click();
@@ -75,13 +75,13 @@ test('2 回目は「もう入れてあります」と確かめる。やめれば
     message = d.message();
     void d.dismiss();
   });
-  await form.getByRole('button', { name: '経費に追加' }).click();
+  await form.getByRole('button', { name: '追加する', exact: true }).click();
   await expect.poll(() => message).toContain('もう経費に入れてあります');
   await expect(balance(page).locator('.card', { hasText: '支出' })).toContainText('500 円'); // 1 件のまま
   await expect(form).toBeVisible(); // 書きかけは残る
 
   page.once('dialog', (d) => void d.accept());
-  await form.getByRole('button', { name: '経費に追加' }).click();
+  await form.getByRole('button', { name: '追加する', exact: true }).click();
   await expect(balance(page).locator('.card', { hasText: '支出' })).toContainText('1,000 円');
 });
 
@@ -118,7 +118,7 @@ test('別のウィンドウでキャンセルされた予約は、保存で断�
   await detail(page).getByRole('button', { name: '経費に入れる' }).click();
   const cancelled = await request.put(`/api/reservations/${created.id}/status`, { data: { status: 'CANCELLED', version: created.version + 1 } });
   expect(cancelled.status()).toBe(200); // 別のウィンドウでキャンセルした
-  await page.getByRole('button', { name: '経費に追加' }).click();
+  await page.getByRole('button', { name: '追加する', exact: true }).click();
   await expect(balance(page).getByRole('alert')).toContainText('確定した予約だけ');
   await expect(page.getByRole('form', { name: '経費を足す' })).toBeVisible(); // 入力は残る
 });

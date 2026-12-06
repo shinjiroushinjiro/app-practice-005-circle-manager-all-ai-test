@@ -11,7 +11,7 @@ type ManageProps = {
 export function ManageBox({ a, busy, onCancel, onDelete }: ManageProps) {
   return (
     <div className="box">
-      <h3>中止・削除</h3>
+      <h3>中止・消す</h3>
       <button type="button" className={a.cancelled ? 'btn' : 'btn danger'} disabled={busy} onClick={() => onCancel(a)}>
         {a.cancelled ? '中止を外す' : '中止にする'}
       </button>{' '}
