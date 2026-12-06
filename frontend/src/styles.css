@@ -52,6 +52,11 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 .task { padding: 3px 0; }
 .task label { display: inline-block; margin: 0 8px 0 0; }
 .task .done { color: var(--gray); text-decoration: line-through; }
+.prev { background: #e7f0fb; border-left: 4px solid var(--blue); padding: 6px 10px; margin: 0 0 8px; font-size: 14px; }
+.prev p { margin: 4px 0 0; }
+.pre { white-space: pre-wrap; }
+.note-box summary { cursor: pointer; padding: 2px 0; }
+.note-box textarea { height: 56px; }
 .note { color: var(--gray); font-size: 13px; margin-top: 4px; }
 h2 { font-size: 17px; margin: 0 0 6px; }
 label { display: block; font-size: 13px; color: #555; margin-top: 8px; }

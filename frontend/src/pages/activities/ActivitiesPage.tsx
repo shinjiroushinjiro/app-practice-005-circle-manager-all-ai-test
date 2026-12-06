@@ -26,6 +26,7 @@ import { ActivityList } from './ActivityList';
 import { AttendanceTable } from './AttendanceTable';
 import { DetailHeading } from './DetailHeading';
 import { ManageBox } from './ManageBox';
+import { NoteBox } from './NoteBox';
 import { PrepBox } from './PrepBox';
 import { normalizeActivity, validateActivity, type ActivityFieldErrors } from './validate';
 
@@ -85,6 +86,9 @@ export function ActivitiesPage({ active, jump, dirtyRef }: PageProps) {
   const [taskReload, setTaskReload] = useState(0); // 増やすと、準備タスクを読み直す（ほかのタブから戻った時）
 
   const dirty = selection.mode !== 'none' && !sameForm(form, base.form);
+  // メモの書きかけ（メモの箱が知らせる）。活動の欄とは別に数え、移る前の確認にだけ足す
+  const [noteDirty, setNoteDirty] = useState(false);
+  const anyDirty = dirty || noteDirty;
 
   // 出欠の表が新しくなるたび（選ぶ・欠席・中止・タブから戻る）に、その月の会費も読み直す。最後に始めた分だけを入れる
   const shownDetail = selection.mode === 'edit' ? selection.detail : null;
@@ -192,8 +196,8 @@ export function ActivitiesPage({ active, jump, dirtyRef }: PageProps) {
 
   // 書きかけがあるかを、App が見られるようにする（帯から移る前に、タブを切り替えずに確かめるため）
   useEffect(() => {
-    dirtyRef.current = dirty;
-  }, [dirty, dirtyRef]);
+    dirtyRef.current = anyDirty;
+  }, [anyDirty, dirtyRef]);
 
   // 「気をつけること」の帯から来た時: その活動を開く（D-31）。書きかけの確認は、タブを切り替える前に App が済ませている。
   // 上の「タブから戻った時」の読み直しより後に書く（同じ時に動いても、こちらの結果を使うため）
@@ -220,14 +224,14 @@ export function ActivitiesPage({ active, jump, dirtyRef }: PageProps) {
   }, [jump]);
 
   useEffect(() => {
-    if (!dirty) return;
+    if (!anyDirty) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
+  }, [anyDirty]);
 
   function okToLeave(): boolean {
-    return !dirty || window.confirm('保存していない変更があります。捨てて移りますか？');
+    return !anyDirty || window.confirm('保存していない変更があります。捨てて移りますか？');
   }
 
   function resetMessages() {
@@ -385,7 +389,7 @@ export function ActivitiesPage({ active, jump, dirtyRef }: PageProps) {
   }
 
   function remove(a: Activity) {
-    if (!window.confirm(`「${a.title}」を消します。出欠と準備も一緒に消えます。元に戻せません。\n行わない活動は「中止にする」で残せます。`)) {
+    if (!window.confirm(`「${a.title}」を消します。出欠・準備・メモも一緒に消えます。元に戻せません。\n行わない活動は「中止にする」で残せます。`)) {
       return;
     }
     void run(async () => {
@@ -542,6 +546,12 @@ export function ActivitiesPage({ active, jump, dirtyRef }: PageProps) {
                   activity={selection.detail.activity}
                   reloadSignal={taskReload}
                   onChanged={() => void reloadList()}
+                />
+                <NoteBox
+                  key={selection.detail.activity.id}
+                  activity={selection.detail.activity}
+                  reloadSignal={taskReload}
+                  onDirtyChange={setNoteDirty}
                 />
                 <ManageBox a={selection.detail.activity} busy={busy} onCancel={toggleCancelled} onDelete={remove} />
               </>
