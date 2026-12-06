@@ -55,6 +55,34 @@ Test-Hook $p $onBranch block '$env:PORT=3000; npm run dev'
 Test-Hook $p $onBranch block 'PORT=3000 npm start'
 Test-Hook $p $onBranch block '' 'not json'
 
+$s = 'block-shell-write.ps1'
+Test-Hook $s $onBranch block "sed -i 's/a/b/' x.txt"
+Test-Hook $s $onBranch block 'sed -i.bak s/a/b/ x.txt'
+Test-Hook $s $onBranch block 'sed --in-place s/a/b/ x.txt'
+Test-Hook $s $onBranch block "perl -pi -e 's/a/b/' x.txt"
+Test-Hook $s $onBranch block 'echo a >> f.md'
+Test-Hook $s $onBranch block 'echo a > f.md'
+Test-Hook $s $onBranch block 'echo a>f.md'
+Test-Hook $s $onBranch block 'cat > f.md'
+Test-Hook $s $onBranch block 'git status; echo a >> f.md'
+Test-Hook $s $onBranch block 'Set-Content -Path a.txt -Value b'
+Test-Hook $s $onBranch block 'Get-Content a.txt | Out-File b.txt'
+Test-Hook $s $onBranch block 'ls | tee b.txt'
+Test-Hook $s $onBranch block 'python -c "open(1)"'
+Test-Hook $s $onBranch block '[IO.File]::WriteAllText("a","b")'
+Test-Hook $s $onBranch pass 'git status'
+Test-Hook $s $onBranch pass 'sed -n 1,5p README.md'
+Test-Hook $s $onBranch pass 'npm run lint 2>&1 | tail -5'
+Test-Hook $s $onBranch pass 'ls > /dev/null'
+Test-Hook $s $onBranch pass 'dir 2>$null'
+Test-Hook $s $onBranch pass 'grep -n a f.md | head'
+Test-Hook $s $onBranch pass 'Get-Content a.txt | Select-Object -First 3'
+Test-Hook $s $onBranch pass 'git commit -m "sed -i と >> の話"'
+Test-Hook $s $onBranch pass 'gh pr create --body "a > b と sed -i"'
+Test-Hook $s $onBranch pass "git commit -m `"`$(cat <<'EOF'`nline > x`nEOF`n)`""
+Test-Hook $s $onBranch pass 'echo a > C:\temp\scratchpad\x.txt'
+Test-Hook $s $onBranch block '' 'not json'
+
 Remove-Item -LiteralPath $base -Recurse -Force
 "失敗: $script:failed 件"
 if ($script:failed -gt 0) { exit 1 }
