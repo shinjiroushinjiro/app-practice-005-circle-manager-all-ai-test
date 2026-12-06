@@ -26,6 +26,7 @@ import { ActivityList } from './ActivityList';
 import { AttendanceTable } from './AttendanceTable';
 import { DetailHeading } from './DetailHeading';
 import { ManageBox } from './ManageBox';
+import { PrepBox } from './PrepBox';
 import { normalizeActivity, validateActivity, type ActivityFieldErrors } from './validate';
 
 type Selection = { mode: 'none' } | { mode: 'new' } | { mode: 'edit'; detail: ActivityDetail };
@@ -73,6 +74,7 @@ export function ActivitiesPage({ active }: { active: boolean }) {
   const [paying, setPaying] = useState<Paying | null>(null);
   const [feesError, setFeesError] = useState<string | null>(null);
   const [feeReload, setFeeReload] = useState(0); // 増やすと、会費だけを読み直す（活動の欄の書きかけは残す）
+  const [taskReload, setTaskReload] = useState(0); // 増やすと、準備タスクを読み直す（ほかのタブから戻った時）
 
   const dirty = selection.mode !== 'none' && !sameForm(form, base.form);
 
@@ -172,6 +174,7 @@ export function ActivitiesPage({ active }: { active: boolean }) {
   useEffect(() => {
     if (active && !wasActive.current) {
       void reloadList();
+      setTaskReload((n) => n + 1);
       if (selection.mode === 'edit') void refreshDetail(selection.detail.activity.id);
     }
     wasActive.current = active;
@@ -344,7 +347,7 @@ export function ActivitiesPage({ active }: { active: boolean }) {
   }
 
   function remove(a: Activity) {
-    if (!window.confirm(`「${a.title}」を消します。出欠も一緒に消えます。元に戻せません。\n行わない活動は「中止にする」で残せます。`)) {
+    if (!window.confirm(`「${a.title}」を消します。出欠と準備も一緒に消えます。元に戻せません。\n行わない活動は「中止にする」で残せます。`)) {
       return;
     }
     void run(async () => {
@@ -495,6 +498,12 @@ export function ActivitiesPage({ active }: { active: boolean }) {
                   onChangeDate={(receivedOn) => setPaying((p) => p && { ...p, receivedOn, error: null })}
                   onSavePayment={savePayment}
                   onCancelPaying={() => setPaying(null)}
+                />
+                <PrepBox
+                  key={selection.detail.activity.id}
+                  activity={selection.detail.activity}
+                  reloadSignal={taskReload}
+                  onChanged={() => void reloadList()}
                 />
                 <ManageBox a={selection.detail.activity} busy={busy} onCancel={toggleCancelled} onDelete={remove} />
               </>
