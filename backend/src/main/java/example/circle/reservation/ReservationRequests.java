@@ -31,6 +31,14 @@ public final class ReservationRequests {
 			@NotNull(message = VERSION_REQUIRED) Integer version) {
 	}
 
+	/** 保存の前の、警告の問い合わせ（D-45）。excludeId は、直している予約の id（新しい予約なら無し） */
+	public record Check(@NotNull(message = "活動を選んでください") Long activityId,
+			@NotNull(message = "部屋を選んでください") Long roomId,
+			@NotNull(message = "日付を入れてください") LocalDate reservedOn,
+			@NotNull(message = "開始の時刻を入れてください") LocalTime startTime,
+			@NotNull(message = "終了の時刻を入れてください") LocalTime endTime, Long excludeId) {
+	}
+
 	/** 状態を変える（D-40） */
 	public record ChangeStatus(@NotNull(message = "状態を選んでください") ReservationStatus status,
 			@NotNull(message = VERSION_REQUIRED) Integer version) {

@@ -105,6 +105,22 @@ public class VenueRecordRepository {
 			.list();
 	}
 
+	/** その日の、他団体の予約（空きの表に使う。D-51） */
+	public List<OtherReservation> listOtherOn(LocalDate day) {
+		return jdbc.sql(OTHER_SELECT + " AND r.reserved_on = :day ORDER BY r.start_time, r.id")
+			.param("day", day)
+			.query(VenueRecordRepository::mapOther)
+			.list();
+	}
+
+	/** その日の利用不可日（全部の部屋のものも含む） */
+	public List<ClosedDay> listClosedOn(LocalDate day) {
+		return jdbc.sql(CLOSED_SELECT + " AND c.closed_on = :day ORDER BY c.room_id NULLS FIRST, c.id")
+			.param("day", day)
+			.query(VenueRecordRepository::mapClosed)
+			.list();
+	}
+
 	/** 登録して id を返す。同じ日・同じ範囲がもうあれば DuplicateKeyException を、DB が出す */
 	public long insertClosed(Long roomId, LocalDate closedOn, String reason) {
 		return jdbc.sql("""
