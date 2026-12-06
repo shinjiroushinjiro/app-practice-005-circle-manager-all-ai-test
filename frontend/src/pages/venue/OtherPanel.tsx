@@ -1,0 +1,186 @@
+// 会場タブの右: 他団体の予約の記録（R-3、D-43）。空きを確かめるための記録で、活動・状態・料金は無い。直す・消すができる。#72
+import { useEffect, useState } from 'react';
+import { hhmm } from '../../api/activities';
+import { ApiFailure, NETWORK_MESSAGE } from '../../api/client';
+import {
+  createOtherReservation,
+  deleteOtherReservation,
+  updateOtherReservation,
+  type OtherReservation,
+  type Room,
+} from '../../api/reservations';
+import { FailureBar } from '../../components/FailureBar';
+import { emptyForm, sameForm, validateReservation, type ReservationErrors, type ReservationForm } from './reservation';
+
+export const LABEL_MAX = 30;
+
+type Props = {
+  rooms: Room[];
+  /** 直す・消す対象。新しく記録する時は null */
+  item: OtherReservation | null;
+  /** 保存・消した後（一覧を読み直し、結果を選ぶ）。消した時は null */
+  onChanged: (saved: OtherReservation | null) => void;
+  /** 書きかけがあるか（親が、移る前に確かめるために読む） */
+  onDirtyChange: (dirty: boolean) => void;
+};
+
+type FormWithLabel = { form: ReservationForm; label: string };
+
+const startOf = (item: OtherReservation | null): FormWithLabel =>
+  item
+    ? {
+        form: { roomId: String(item.roomId), reservedOn: item.reservedOn, startTime: hhmm(item.startTime), endTime: hhmm(item.endTime) },
+        label: item.label ?? '',
+      }
+    : { form: emptyForm(), label: '' };
+
+export function OtherPanel({ rooms, item, onChanged, onDirtyChange }: Props) {
+  const [base] = useState(() => startOf(item));
+  const [form, setForm] = useState(base.form);
+  const [label, setLabel] = useState(base.label);
+  const [errors, setErrors] = useState<ReservationErrors & { label?: string }>({});
+  const [bar, setBar] = useState<{ message: string; reload: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const dirty = !sameForm(form, base.form) || label !== base.label;
+  useEffect(() => {
+    onDirtyChange(dirty);
+    return () => onDirtyChange(false);
+  }, [dirty, onDirtyChange]);
+
+  function fail(e: unknown) {
+    if (e instanceof ApiFailure && e.kind === 'validation') {
+      const next: ReservationErrors & { label?: string } = {};
+      for (const k of ['roomId', 'reservedOn', 'startTime', 'endTime', 'label'] as const) {
+        if (e.fieldErrors[k]) next[k] = e.fieldErrors[k];
+      }
+      if (Object.keys(next).length > 0) {
+        setErrors(next);
+        return;
+      }
+    }
+    const stale = e instanceof ApiFailure && (e.kind === 'stale' || e.kind === 'notFound');
+    setBar({ message: e instanceof ApiFailure ? e.message : NETWORK_MESSAGE, reload: stale });
+  }
+
+  async function run(task: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    setBar(null);
+    try {
+      await task();
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function save() {
+    const found: ReservationErrors & { label?: string } = validateReservation(form);
+    if (label.trim().length > LABEL_MAX) found.label = `団体名・メモは ${LABEL_MAX} 文字までにしてください`;
+    setErrors(found);
+    if (Object.keys(found).length > 0) return;
+    const input = {
+      roomId: Number(form.roomId),
+      reservedOn: form.reservedOn,
+      startTime: form.startTime,
+      endTime: form.endTime,
+      label,
+    };
+    void run(async () => {
+      const saved = item
+        ? await updateOtherReservation(item.id, item.version, input)
+        : await createOtherReservation(input);
+      onChanged(saved);
+    });
+  }
+
+  function remove() {
+    if (!item || !window.confirm('この他団体の予約の記録を消します。元には戻せません。')) return;
+    void run(async () => {
+      await deleteOtherReservation(item.id, item.version);
+      onChanged(null);
+    });
+  }
+
+  const field = (name: keyof ReservationForm) => ({
+    id: `other-${name}`,
+    disabled: busy,
+    'aria-invalid': Boolean(errors[name]),
+    'aria-describedby': errors[name] ? `other-${name}-err` : undefined,
+  });
+  const err = (name: keyof ReservationForm | 'label') =>
+    errors[name] ? (
+      <div id={`other-${name}-err`} className="err">
+        {errors[name]}
+      </div>
+    ) : null;
+
+  return (
+    <>
+      {bar && (
+        <FailureBar
+          message={bar.reload && dirty ? `${bar.message}（読み直すと、この画面で書いた内容は消えます）` : bar.message}
+          actionLabel={bar.reload ? '読み直す' : undefined}
+          onAction={() => onChanged(null)}
+          disabled={busy}
+        />
+      )}
+      <h2 className="detail-title">{item ? '他団体の予約の記録' : '他団体の予約を記録'}</h2>
+      <p className="gray fee-line">空きを確かめるための記録です（活動・状態・料金はありません）。</p>
+      <div className="inline-fields">
+        <div>
+          <label htmlFor="other-roomId">部屋（必須）</label>
+          <select {...field('roomId')} value={form.roomId} onChange={(e) => setForm({ ...form, roomId: e.target.value })}>
+            <option value="">選んでください</option>
+            {rooms.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </select>
+          {err('roomId')}
+        </div>
+        <div>
+          <label htmlFor="other-reservedOn">日付（必須）</label>
+          <input type="date" {...field('reservedOn')} value={form.reservedOn} onChange={(e) => setForm({ ...form, reservedOn: e.target.value })} />
+          {err('reservedOn')}
+        </div>
+        <div>
+          <label htmlFor="other-startTime">開始（15 分ごと）</label>
+          <input type="time" step={900} {...field('startTime')} value={form.startTime} onChange={(e) => setForm({ ...form, startTime: e.target.value })} />
+          {err('startTime')}
+        </div>
+        <div>
+          <label htmlFor="other-endTime">終了</label>
+          <input type="time" step={900} {...field('endTime')} value={form.endTime} onChange={(e) => setForm({ ...form, endTime: e.target.value })} />
+          {err('endTime')}
+        </div>
+      </div>
+      <label htmlFor="other-label">団体名・メモ（任意、{LABEL_MAX} 文字まで）</label>
+      <input
+        id="other-label"
+        className="name"
+        disabled={busy}
+        value={label}
+        aria-invalid={Boolean(errors.label)}
+        aria-describedby={errors.label ? 'other-label-err' : undefined}
+        onChange={(e) => setLabel(e.target.value)}
+      />
+      {err('label')}
+      <div className="actions">
+        <button type="button" className="btn main" disabled={busy || !dirty} onClick={save}>
+          {item ? '保存' : '記録する'}
+        </button>
+        {item && (
+          <button type="button" className="btn danger" disabled={busy} onClick={remove}>
+            この記録を消す
+          </button>
+        )}
+        {dirty && !busy && <span className="yellow">保存していない変更があります</span>}
+        {busy && <span className="gray">送っています…</span>}
+      </div>
+    </>
+  );
+}

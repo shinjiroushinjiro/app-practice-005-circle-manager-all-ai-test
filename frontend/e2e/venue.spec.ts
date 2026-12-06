@@ -29,7 +29,7 @@ async function reserveByApi(request: APIRequestContext, activityId: number, room
 }
 
 async function fillNew(page: Page, activity: RegExp, room: string) {
-  await list(page).getByRole('button', { name: '＋ 予約を追加' }).click();
+  await list(page).getByRole('button', { name: '＋ 追加' }).click();
   await detail(page).getByLabel('活動（必須）').selectOption({ label: await optionLabel(page, activity) });
   await detail(page).getByLabel('部屋（必須）').selectOption({ label: await optionLabel(page, new RegExp(room), '部屋（必須）') });
 }
@@ -45,7 +45,7 @@ test('予約を追加すると申請中で一覧に出て、開き直しても�
   await addActivityByApi(request, '架空の読書会', dayFromToday(3));
   await page.goto('/');
   await openVenue(page);
-  await expect(list(page).getByText('この月の予約はありません')).toBeVisible();
+  await expect(list(page).getByText('この月の予約・利用不可日はありません')).toBeVisible();
 
   await fillNew(page, /架空の読書会/, '第 1 会議室');
   // 日付・時刻は、活動の値が最初に入る
@@ -120,7 +120,7 @@ test('入力の間違いは、送らずに欄の近くに出す', async ({ page,
   await addActivityByApi(request, '架空の読書会', dayFromToday(3));
   await page.goto('/');
   await openVenue(page);
-  await list(page).getByRole('button', { name: '＋ 予約を追加' }).click();
+  await list(page).getByRole('button', { name: '＋ 追加' }).click();
   await detail(page).getByLabel('開始（15 分ごと）').fill('19:00');
   await detail(page).getByLabel('終了').fill('18:00');
   await detail(page).getByRole('button', { name: '追加する' }).click();
@@ -176,7 +176,7 @@ test('書きかけがある時に別の予約を選ぶと確かめ、やめる�
   await detail(page).getByLabel('開始（15 分ごと）').fill('20:00');
 
   page.once('dialog', (d) => void d.dismiss());
-  await list(page).getByRole('button', { name: '＋ 予約を追加' }).click();
+  await list(page).getByRole('button', { name: '＋ 追加' }).click();
   await expect(detail(page).getByLabel('開始（15 分ごと）')).toHaveValue('20:00');
   await expect(detail(page).getByRole('heading', { name: /架空の読書会の予約/ })).toBeVisible();
 });

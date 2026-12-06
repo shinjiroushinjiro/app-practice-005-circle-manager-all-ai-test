@@ -62,7 +62,10 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 .status { font-weight: bold; }
 .status-PENDING { color: #8a6100; }
 .status-CONFIRMED { color: var(--blue); }
-.status-REJECTED, .status-CANCELLED { color: var(--gray); }
+.status-REJECTED, .status-CANCELLED, .status-OTHER { color: var(--gray); }
+.status-CLOSED { color: #b3261e; }
+fieldset.kinds { border: 1px solid var(--line); margin: 0 0 10px; padding: 4px 10px 6px; display: flex; gap: 16px; flex-wrap: wrap; }
+fieldset.kinds legend { font-size: 12px; color: var(--gray); padding: 0 4px; }
 .note.warn { background: #fff6dd; border-left: 4px solid #d9a400; padding: 6px 10px; }
 .fee-line { margin: 4px 0 8px; }
 ul.plain { list-style: none; margin: 0 0 8px; padding: 0; }

@@ -1,18 +1,61 @@
-// 会場タブの左: 月の予約の一覧（案 A。活動・メンバーのタブと同じ形）。#68
-import type { Reservation } from '../../api/reservations';
-import { formatDay, formatYen } from '../../format';
+// 会場タブの左: 月の一覧（案 A。活動・メンバーのタブと同じ形）。
+// 自分たちの予約・他団体の予約・施設の利用不可日を、日付と時刻の順に 1 つの一覧に並べる（#68・#72）。
 import { hhmm } from '../../api/activities';
-import { STATUS_LABEL, isActive } from './reservation';
+import { formatDay, formatYen } from '../../format';
+import { STATUS_LABEL, entryKey, isActive, type Entry } from './reservation';
 
 type Props = {
-  list: Reservation[] | null;
+  entries: Entry[] | null;
   listError: string | null;
-  selectedId: number | null;
-  onSelect: (r: Reservation) => void;
+  selectedKey: string | null;
+  onSelect: (e: Entry) => void;
   onRetry: () => void;
 };
 
-export function ReservationList({ list, listError, selectedId, onSelect, onRetry }: Props) {
+function Line({ entry }: { entry: Entry }) {
+  if (entry.kind === 'own') {
+    const r = entry.item;
+    return (
+      <>
+        <span className="item-title">
+          {formatDay(r.reservedOn)} {hhmm(r.startTime)}〜{hhmm(r.endTime)} {r.roomName}
+        </span>
+        <small>
+          {r.activityTitle}・<span className={`status status-${r.status}`}>{STATUS_LABEL[r.status]}</span>・
+          {formatYen(r.fee)}
+        </small>
+      </>
+    );
+  }
+  if (entry.kind === 'other') {
+    const o = entry.item;
+    return (
+      <>
+        <span className="item-title">
+          {formatDay(o.reservedOn)} {hhmm(o.startTime)}〜{hhmm(o.endTime)} {o.roomName}
+        </span>
+        <small>
+          <span className="status status-OTHER">他団体</span>
+          {o.label ? `・${o.label}` : ''}
+        </small>
+      </>
+    );
+  }
+  const c = entry.item;
+  return (
+    <>
+      <span className="item-title">
+        {formatDay(c.closedOn)} 終日 {c.roomName ?? '全部の部屋'}
+      </span>
+      <small>
+        <span className="status status-CLOSED">利用不可</span>
+        {c.reason ? `・${c.reason}` : ''}
+      </small>
+    </>
+  );
+}
+
+export function ReservationList({ entries, listError, selectedKey, onSelect, onRetry }: Props) {
   if (listError) {
     return (
       <div style={{ padding: 10 }}>
@@ -25,28 +68,26 @@ export function ReservationList({ list, listError, selectedId, onSelect, onRetry
       </div>
     );
   }
-  if (list === null) return <p className="gray" style={{ padding: 10 }}>読み込み中…</p>;
-  if (list.length === 0) return <p className="gray" style={{ padding: 10 }}>この月の予約はありません</p>;
+  if (entries === null) return <p className="gray" style={{ padding: 10 }}>読み込み中…</p>;
+  if (entries.length === 0) return <p className="gray" style={{ padding: 10 }}>この月の予約・利用不可日はありません</p>;
   return (
     <ul className="rows">
-      {list.map((r) => (
-        <li key={r.id}>
-          <button
-            type="button"
-            className={`item${isActive(r.status) ? '' : ' past'}`}
-            aria-current={r.id === selectedId}
-            onClick={() => onSelect(r)}
-          >
-            <span className="item-title">
-              {formatDay(r.reservedOn)} {hhmm(r.startTime)}〜{hhmm(r.endTime)} {r.roomName}
-            </span>
-            <small>
-              {r.activityTitle}・<span className={`status status-${r.status}`}>{STATUS_LABEL[r.status]}</span>・
-              {formatYen(r.fee)}
-            </small>
-          </button>
-        </li>
-      ))}
+      {entries.map((e) => {
+        const key = entryKey(e);
+        const faded = e.kind === 'own' ? !isActive(e.item.status) : false;
+        return (
+          <li key={key}>
+            <button
+              type="button"
+              className={`item${faded ? ' past' : ''}`}
+              aria-current={key === selectedKey}
+              onClick={() => onSelect(e)}
+            >
+              <Line entry={e} />
+            </button>
+          </li>
+        );
+      })}
     </ul>
   );
 }

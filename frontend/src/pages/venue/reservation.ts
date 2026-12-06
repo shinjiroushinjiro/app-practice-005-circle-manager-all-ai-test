@@ -1,5 +1,30 @@
 // 会場予約の入力の決まり・料金・状態の決まり（要件定義書 2.7・D-7・D-39〜D-41）。サーバー（ReservationService）と同じ決まり・同じ文で断る。#68
-import type { ReservationInput, ReservationStatus, Room } from '../../api/reservations';
+import type { ClosedDay, OtherReservation, Reservation, ReservationInput, ReservationStatus, Room } from '../../api/reservations';
+
+/** 会場タブの一覧の 1 行。自分たちの予約・他団体の予約・施設の利用不可日（#72） */
+export type Entry =
+  | { kind: 'own'; item: Reservation }
+  | { kind: 'other'; item: OtherReservation }
+  | { kind: 'closed'; item: ClosedDay };
+
+export const entryKey = (e: Entry): string => `${e.kind}-${e.item.id}`;
+
+const dayOf = (e: Entry): string => (e.kind === 'closed' ? e.item.closedOn : e.item.reservedOn);
+// 利用不可日は終日。その日の先頭に出す
+// API の時刻は「19:00:00」の形。比べる前に「19:00」にそろえる
+const timeOf = (e: Entry): string => (e.kind === 'closed' ? '00:00' : e.item.startTime.slice(0, 5));
+const KIND_ORDER = { closed: 0, own: 1, other: 2 } as const;
+
+/** 日付 → 開始時刻 → 利用不可・自分たち・他団体 → id の順に並べる */
+export function sortEntries(entries: Entry[]): Entry[] {
+  return [...entries].sort(
+    (a, b) =>
+      dayOf(a).localeCompare(dayOf(b)) ||
+      timeOf(a).localeCompare(timeOf(b)) ||
+      KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
+      a.item.id - b.item.id,
+  );
+}
 
 export const STATUS_LABEL: Record<ReservationStatus, string> = {
   PENDING: '申請中',
