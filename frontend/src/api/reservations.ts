@@ -1,0 +1,48 @@
+// 会場予約の API（backend の ReservationController と同じ形）。#68
+import { request } from './client';
+
+export type ReservationStatus = 'PENDING' | 'CONFIRMED' | 'REJECTED' | 'CANCELLED';
+
+/** 部屋（R-1） */
+export type Room = { id: number; name: string; capacity: number; feePer2h: number };
+
+/** 自分たちの予約（R-2） */
+export type Reservation = {
+  id: number;
+  roomId: number;
+  roomName: string;
+  activityId: number;
+  activityTitle: string;
+  reservedOn: string;
+  startTime: string;
+  endTime: string;
+  status: ReservationStatus;
+  fee: number;
+  version: number;
+};
+
+export type ReservationInput = { roomId: number; reservedOn: string; startTime: string; endTime: string };
+
+export function listRooms(): Promise<Room[]> {
+  return request<Room[]>('GET', '/api/rooms');
+}
+
+export function listReservations(month: string): Promise<Reservation[]> {
+  return request<Reservation[]>('GET', `/api/reservations?month=${encodeURIComponent(month)}`);
+}
+
+export function listActivityReservations(activityId: number): Promise<Reservation[]> {
+  return request<Reservation[]>('GET', `/api/activities/${activityId}/reservations`);
+}
+
+export function createReservation(activityId: number, input: ReservationInput): Promise<Reservation> {
+  return request<Reservation>('POST', '/api/reservations', { activityId, ...input });
+}
+
+export function updateReservation(id: number, version: number, input: ReservationInput): Promise<Reservation> {
+  return request<Reservation>('PUT', `/api/reservations/${id}`, { ...input, version });
+}
+
+export function changeReservationStatus(id: number, version: number, status: ReservationStatus): Promise<Reservation> {
+  return request<Reservation>('PUT', `/api/reservations/${id}/status`, { status, version });
+}

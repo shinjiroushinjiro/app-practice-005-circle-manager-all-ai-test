@@ -26,6 +26,13 @@ test('全部の画面の写真を撮る', async ({ page, request }) => {
       version: null,
     },
   });
+  const rooms = (await (await request.get('/api/rooms')).json()) as { id: number; name: string }[];
+  const room = rooms.find((r) => r.name === '第 1 会議室');
+  if (!room) throw new Error('部屋が無い');
+  const reserved = await request.post('/api/reservations', {
+    data: { activityId: soon, roomId: room.id, reservedOn: dayFromToday(2), startTime: '19:00', endTime: '21:00' },
+  });
+  expect(reserved.status()).toBe(201);
   for (const content of ['会場の鍵を借りる', '資料を印刷する']) {
     await request.post(`/api/activities/${soon}/tasks`, { data: { content } });
   }
@@ -64,6 +71,14 @@ test('全部の画面の写真を撮る', async ({ page, request }) => {
     await page.getByRole('tab', { name: tab }).click();
     await shot(page, `6-${tab}`);
   }
+  // 会場のタブ: 予約を選んだ状態と、追加の欄
+  await page.getByRole('tab', { name: '会場' }).click();
+  const venueList = page.getByRole('region', { name: '予約の一覧' });
+  await venueList.getByRole('button', { name: /第 1 会議室/ }).click();
+  await expect(page.getByRole('region', { name: '予約の詳細' }).getByRole('heading', { name: /の予約/ })).toBeVisible();
+  await shot(page, '6b-会場-予約を選んだ');
+  await venueList.getByRole('button', { name: '＋ 予約を追加' }).click();
+  await shot(page, '6c-会場-追加の欄');
   await page.getByRole('tab', { name: 'メンバー' }).click();
   await page.getByRole('button', { name: /架空 出田/ }).first().click();
   await shot(page, '7-メンバー-編集');
