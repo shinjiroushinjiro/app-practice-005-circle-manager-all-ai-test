@@ -5,6 +5,7 @@ import type { Activity } from '../../api/activities';
 import { ApiFailure, NETWORK_MESSAGE } from '../../api/client';
 import { addTask, changeTaskDone, deleteTask, editTask, listTasks, type PrepTask } from '../../api/tasks';
 import { FailureBar } from '../../components/FailureBar';
+import { Fold } from './Fold';
 import { isPast } from './isPast';
 import { TASK_MAX, validateTaskContent } from './prep';
 
@@ -14,6 +15,9 @@ type Props = {
   reloadSignal: number;
   /** 保存できた時に呼ぶ。左の一覧の「準備 残り」を読み直すため */
   onChanged: () => void;
+  /** 折りたたみの開き閉じ（活動を移っても保つため、親が持つ） */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 };
 
 /** 直している途中のタスク。version は、直し始めた時の版（後から新しい版を読んでも、書きかけを古い版の上に黙って重ねない） */
@@ -23,7 +27,7 @@ type Field = 'draft' | 'edit';
 
 const messageOf = (e: unknown): string => (e instanceof ApiFailure ? e.message : NETWORK_MESSAGE);
 
-export function PrepBox({ activity, reloadSignal, onChanged }: Props) {
+export function PrepBox({ activity, reloadSignal, onChanged, open, onOpenChange }: Props) {
   const [tasks, setTasks] = useState<PrepTask[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
@@ -121,7 +125,13 @@ export function PrepBox({ activity, reloadSignal, onChanged }: Props) {
 
   return (
     <section className="box" aria-labelledby={titleId}>
-      <h3 id={titleId}>準備{tasks && total > 0 ? `（済み ${doneCount} / ${total}）` : ''}</h3>
+      <Fold
+        title={`準備${tasks && total > 0 ? `（済み ${doneCount} / ${total}）` : ''}`}
+        titleId={titleId}
+        open={open}
+        onOpenChange={onOpenChange}
+        forceOpen={Boolean(loadError || bar || draftError || draft.trim() || editing)}
+      >
       {activity.cancelled && (
         <div className="note">中止の活動です。準備は残りますが、左の一覧には出ません。</div>
       )}
@@ -230,6 +240,7 @@ export function PrepBox({ activity, reloadSignal, onChanged }: Props) {
           </div>
         )}
       </form>
+      </Fold>
     </section>
   );
 }
