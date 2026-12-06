@@ -55,6 +55,9 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 .prev { background: #e7f0fb; border-left: 4px solid var(--blue); padding: 6px 10px; margin: 0 0 8px; font-size: 14px; }
 .prev p { margin: 4px 0 0; }
 .pre { white-space: pre-wrap; }
+.search { border-top: 1px solid var(--line); padding: 8px 10px; }
+.search h3 { margin: 0 0 6px; font-size: 15px; }
+.search input[type='text'], .search select { max-width: 100%; }
 .note-box summary { cursor: pointer; padding: 2px 0; }
 .note-box textarea { height: 56px; }
 .note { color: var(--gray); font-size: 13px; margin-top: 4px; }
