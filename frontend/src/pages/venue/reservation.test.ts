@@ -47,7 +47,7 @@ describe('validateReservation（D-39）', () => {
 describe('sortEntries（#72）', () => {
   const own = (id: number, on: string, start: string): Entry => ({
     kind: 'own',
-    item: { id, roomId: 1, roomName: '第 1 会議室', activityId: 1, activityTitle: 'x', reservedOn: on, startTime: start, endTime: '23:00', status: 'PENDING', fee: 0, version: 0 },
+    item: { id, roomId: 1, roomName: '第 1 会議室', activityId: 1, activityTitle: 'x', reservedOn: on, startTime: start, endTime: '23:00', status: 'PENDING', fee: 0, version: 0, warnings: [] },
   });
   const other = (id: number, on: string, start: string): Entry => ({
     kind: 'other',

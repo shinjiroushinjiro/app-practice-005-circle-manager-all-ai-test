@@ -121,3 +121,25 @@ table.participation caption { text-align: left; caption-side: bottom; }
 .fee-table tbody th { background: none; color: inherit; white-space: nowrap; }
 .fee-table tr.unpaid { background: var(--red-bg); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* 日ごとの空きの表（R-8）。色だけでなく、枠の線・模様・文字でも区別する */
+.day-table .day-head { margin-bottom: 8px; }
+.dt-grid { font-size: 12px; }
+.dt-row { display: flex; align-items: stretch; border-bottom: 1px solid var(--line); }
+.dt-name { width: 7.5em; flex: none; padding: 4px 6px 4px 0; font-size: 13px; }
+.dt-name small { display: block; color: var(--gray); font-size: 11px; }
+.dt-track { position: relative; flex: 1; height: 44px; }
+.dt-axis .dt-track { height: 16px; }
+.dt-axis { border-bottom: 0; }
+.dt-tick { position: absolute; top: 0; transform: translateX(-50%); color: var(--gray); font-size: 11px; }
+.dt-line { position: absolute; top: 0; bottom: 0; width: 1px; background: #eee; }
+.dt-item { position: absolute; box-sizing: border-box; height: 20px; padding: 0 3px; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; font-size: 11px; line-height: 18px; border-radius: 3px; color: #222; }
+.dt-CONFIRMED { background: var(--blue-bg); border: 2px solid var(--blue); }
+.dt-PENDING { background: var(--yellow-bg); border: 2px dashed var(--yellow); }
+.dt-other { background: #eee; border: 1px solid #888; color: #333; }
+.dt-closed { top: 0; height: 100%; background: repeating-linear-gradient(135deg, #fbe3e0, #fbe3e0 6px, #fff 6px, #fff 12px); border: 1px solid #b3261e; color: #8c1d18; }
+.dt-mark { position: absolute; top: 0; bottom: 0; border: 2px dotted #333; box-sizing: border-box; pointer-events: none; }
+.dt-legend { font-size: 12px; color: var(--gray); margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.dt-key { position: static; display: inline-block; height: auto; padding: 0 6px; margin: 0; line-height: 18px; }
+.dt-key.dt-mark { top: auto; bottom: auto; position: static; background: #fff; }
+.dt-key.dt-closed { height: auto; }
