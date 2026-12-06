@@ -1,7 +1,7 @@
 // 上のタブ 5 つ（screen-design.md の案 2）。今動くのは活動・メンバー・会費で、ほかは機能の PR で足す。
 // タブを切り替えても、書きかけの内容が消えないように、どのタブも隠すだけにする。
 // どのタブでも、上に「気をつけること」の帯を出す（H-2、#41）。
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { NoticeBar } from './components/NoticeBar';
 import { ActivitiesPage } from './pages/activities/ActivitiesPage';
 import { FeesPage } from './pages/fees/FeesPage';
@@ -16,11 +16,31 @@ export function App() {
   // 「気をつけること」から会費のタブのその月へ移る合図。n は同じ月をもう一度押した時も移るため
   const [feeJump, setFeeJump] = useState<{ month: string; n: number } | null>(null);
 
+  // 左右の矢印（端では反対の端へ）・Home・End でタブを切り替え、その場所へ入力の位置も動かす
+  function moveByKey(e: KeyboardEvent<HTMLDivElement>) {
+    const at = TABS.indexOf(tab);
+    const next =
+      e.key === 'ArrowRight'
+        ? (at + 1) % TABS.length
+        : e.key === 'ArrowLeft'
+          ? (at + TABS.length - 1) % TABS.length
+          : e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? TABS.length - 1
+              : -1;
+    const target = TABS[next];
+    if (!target) return;
+    e.preventDefault();
+    setTab(target);
+    document.getElementById(`tab-${target}`)?.focus();
+  }
+
   return (
     <>
       <header>
         <h1>架空まなびサークル 運営管理</h1>
-        <nav role="tablist" aria-label="画面の切り替え">
+        <div role="tablist" aria-label="画面の切り替え" onKeyDown={moveByKey}>
           {TABS.map((t) => (
             <button
               key={t}
@@ -29,12 +49,14 @@ export function App() {
               id={`tab-${t}`}
               aria-selected={t === tab}
               aria-controls={`panel-${t}`}
+              // 選んでいるタブだけ Tab キーで止まる。ほかのタブへは矢印キーで移る（タブの標準の操作）
+              tabIndex={t === tab ? 0 : -1}
               onClick={() => setTab(t)}
             >
               {t}
             </button>
           ))}
-        </nav>
+        </div>
       </header>
       <NoticeBar
         tab={tab}
