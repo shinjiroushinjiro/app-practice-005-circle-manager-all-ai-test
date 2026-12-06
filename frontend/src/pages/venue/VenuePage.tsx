@@ -1,6 +1,6 @@
 // 会場のタブ（要件定義書 2.7 の R-1〜R-4・R-6、D-39〜D-44。案 A: 左に月の一覧、右にフォーム）。#68・#72
 // 左の一覧は、自分たちの予約・他団体の予約・施設の利用不可日を 1 つに並べる。追加の時に、右で 3 つから選ぶ。
-// 警告・ずれ・空きの表（R-5・R-7・R-8）は、次の PR で足す。
+// 警告（R-5・R-7）は、保存の前に API へ問い合わせて黄色で出す。空きの表（R-8）は右の上（#74）。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getActivity, hhmm, listActivities, type Activity } from '../../api/activities';
 import { ApiFailure, NETWORK_MESSAGE } from '../../api/client';
@@ -22,9 +22,12 @@ import {
 import { FailureBar } from '../../components/FailureBar';
 import { formatDay, formatMonth, formatYen, monthOf, shiftMonth, todayInTokyo } from '../../format';
 import { ClosedPanel } from './ClosedPanel';
+import { DayTable, type DayPick } from './DayTable';
 import { OtherPanel } from './OtherPanel';
 import { ReservationForm } from './ReservationForm';
 import { ReservationList } from './ReservationList';
+import { useReservationCheck } from './useReservationCheck';
+import { WarningNote } from './WarningNote';
 import {
   STATUS_ACTION,
   STATUS_LABEL,
@@ -84,6 +87,7 @@ export function VenuePage({ active, jump }: Props) {
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [reloadCount, setReloadCount] = useState(0);
+  const [tableDate, setTableDate] = useState(() => todayInTokyo());
 
   const listSeq = useRef(0);
   const monthRef = useRef(month);
@@ -299,8 +303,8 @@ export function VenuePage({ active, jump }: Props) {
   }
 
   /** 左の一覧の行を選んだ */
-  function selectEntry(e: Entry) {
-    if (!okToLeave()) return;
+  function selectEntry(e: Entry, confirmed = false) {
+    if (!confirmed && !okToLeave()) return;
     if (e.kind === 'own') openEdit(e.item);
     else if (e.kind === 'other') openPanel({ mode: 'other', item: e.item });
     else openPanel({ mode: 'closed', item: e.item });
@@ -353,6 +357,37 @@ export function VenuePage({ active, jump }: Props) {
     selection.mode === 'new' && activityId !== ''
       ? (list ?? []).find((r) => String(r.activityId) === activityId && isActive(r.status))
       : undefined;
+
+  // 保存する前の警告（R-5。禁止はしない）。予約や利用不可日が変わったら（reloadCount）、問い合わせ直す
+  const check = useReservationCheck(editable, activityId, form, selection.mode === 'edit' ? selection.reservation.id : null, reloadCount);
+
+  // 空きの表（R-8）の日付は、いま開いている予約・記録の日付に合わせて動く（自分で変えてもよい）
+  const focusDay =
+    selection.mode === 'new' || selection.mode === 'edit'
+      ? form.reservedOn
+      : selection.mode === 'other' && selection.item
+        ? selection.item.reservedOn
+        : selection.mode === 'closed' && selection.item
+          ? selection.item.closedOn
+          : '';
+  useEffect(() => {
+    if (focusDay) setTableDate(focusDay);
+  }, [focusDay]);
+  // 右で入れている時間の印（表と同じ日で、部屋と時刻が整っている時だけ）
+  const marker =
+    (selection.mode === 'new' || selection.mode === 'edit') &&
+    form.reservedOn === tableDate &&
+    Object.keys(validateReservation(form)).length === 0
+      ? { roomId: Number(form.roomId), start: form.startTime, end: form.endTime }
+      : null;
+
+  /** 表の予約を押した: 左の一覧のその行を開く（D-51）。書きかけがあれば、確かめる */
+  function pickFromTable(p: DayPick) {
+    if (!okToLeave()) return;
+    const day = p.kind === 'closed' ? p.item.closedOn : p.item.reservedOn;
+    if (monthOf(day) !== monthRef.current) setMonth(monthOf(day));
+    selectEntry(p, true);
+  }
 
   return (
     <div className="cols">
@@ -464,6 +499,7 @@ export function VenuePage({ active, jump }: Props) {
                 この活動には、有効な予約（{STATUS_LABEL[duplicate.status]}・{duplicate.roomName}）がもうあります。もう 1 つは作れません。
               </div>
             )}
+            {editable && <WarningNote warnings={check.warnings} failed={check.failed} />}
             {editable && (
               <div className="actions">
                 <button type="button" className="btn main" disabled={busy || !dirty || Boolean(duplicate)} onClick={save}>
@@ -508,6 +544,7 @@ export function VenuePage({ active, jump }: Props) {
             )}
           </>
         )}
+        <DayTable date={tableDate} onDateChange={setTableDate} reloadKey={reloadCount} onPick={pickFromTable} marker={marker} />
       </section>
     </div>
   );

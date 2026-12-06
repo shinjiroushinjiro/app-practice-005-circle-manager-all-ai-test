@@ -6,7 +6,11 @@ export type ReservationStatus = 'PENDING' | 'CONFIRMED' | 'REJECTED' | 'CANCELLE
 /** 部屋（R-1） */
 export type Room = { id: number; name: string; capacity: number; feePer2h: number };
 
-/** 自分たちの予約（R-2） */
+/** 予約の警告（R-5・R-7）。保存は止めない。type は決まった文字、message は画面に出す文 */
+export type WarningType = 'CLOSED_DAY' | 'OTHER_OVERLAP' | 'OWN_OVERLAP' | 'TOO_SMALL' | 'SCHEDULE_MISMATCH';
+export type Warning = { type: WarningType; message: string };
+
+/** 自分たちの予約（R-2）。warnings は有効な予約（申請中・確定）だけに付く */
 export type Reservation = {
   id: number;
   roomId: number;
@@ -19,6 +23,13 @@ export type Reservation = {
   status: ReservationStatus;
   fee: number;
   version: number;
+  warnings: Warning[];
+};
+
+/** 日ごとの空きの表（R-8）。部屋ごとの、その日の有効な予約・他団体の予約・利用不可日 */
+export type DayAvailability = {
+  date: string;
+  rooms: { room: Room; own: Reservation[]; other: OtherReservation[]; closed: ClosedDay[] }[];
 };
 
 export type ReservationInput = { roomId: number; reservedOn: string; startTime: string; endTime: string };
@@ -75,6 +86,19 @@ export function createClosedDay(input: ClosedInput): Promise<ClosedDay> {
 
 export function deleteClosedDay(id: number, version: number): Promise<void> {
   return request<void>('DELETE', `/api/closed-days/${id}?version=${version}`);
+}
+
+export function getDayAvailability(date: string): Promise<DayAvailability> {
+  return request<DayAvailability>('GET', `/api/venue/day?date=${encodeURIComponent(date)}`);
+}
+
+/** 保存する前に、同じ判定の警告だけを問い合わせる（何も保存しない）。excludeId は、直している予約の id */
+export function checkReservation(
+  activityId: number,
+  input: ReservationInput,
+  excludeId: number | null,
+): Promise<Warning[]> {
+  return request<Warning[]>('POST', '/api/reservations/check', { activityId, ...input, excludeId });
 }
 
 export function listRooms(): Promise<Room[]> {

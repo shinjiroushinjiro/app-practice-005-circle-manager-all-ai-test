@@ -39,11 +39,16 @@ export function VenueBox({ activity, reloadSignal, open, onOpenChange, onOpenVen
         if (mine === seq.current) setLoadError(e instanceof ApiFailure ? e.message : NETWORK_MESSAGE);
       },
     );
-  }, [activity.id, activity.cancelled, reloadSignal, retry]);
+    // 活動の日付・時刻を直した時も読み直す（予約とのずれの知らせ。R-7）
+  }, [activity.id, activity.cancelled, activity.heldOn, activity.startTime, activity.endTime, reloadSignal, retry]);
 
   const activeOne = list?.find((r) => isActive(r.status));
   // 活動を中止にしたのに、有効な予約が残っている（D-9）。自動では変えない。見落とさないよう、閉じられない
   const cancelWarning = activity.cancelled && activeOne !== undefined;
+  // 予約が、活動の日付・時刻とずれている（R-7・D-49）。予約は自動では変えない。見落とさないよう、閉じられない
+  const mismatch = activeOne?.warnings.find((w) => w.type === 'SCHEDULE_MISMATCH');
+  // ずれ以外の警告（重なり・利用不可日・部屋が小さい）は、箱の中に出す
+  const otherWarnings = (activeOne?.warnings ?? []).filter((w) => w.type !== 'SCHEDULE_MISMATCH');
   const summary =
     list === null
       ? '（読み込み中）'
@@ -61,7 +66,7 @@ export function VenueBox({ activity, reloadSignal, open, onOpenChange, onOpenVen
         titleId={titleId}
         open={open}
         onOpenChange={onOpenChange}
-        forceOpen={Boolean(loadError) || cancelWarning}
+        forceOpen={Boolean(loadError) || cancelWarning || mismatch !== undefined}
       >
         {loadError && (
           <div className="err" role="alert">
@@ -74,6 +79,20 @@ export function VenueBox({ activity, reloadSignal, open, onOpenChange, onOpenVen
         {cancelWarning && (
           <div className="note warn" role="status">
             この活動は中止です。予約は自動では変わりません。施設へ連絡して、予約を「キャンセル」にしてください。
+          </div>
+        )}
+        {mismatch && (
+          <div className="note warn" role="status" data-testid="venue-mismatch">
+            {mismatch.message.replace(/。$/, '')}。予約は自動では変わりません。施設へ連絡して、会場のタブで予約を直すか、別の予約を作ってください。
+          </div>
+        )}
+        {otherWarnings.length > 0 && (
+          <div className="note warn" role="status">
+            <ul className="plain">
+              {otherWarnings.map((w) => (
+                <li key={`${w.type}-${w.message}`}>{w.message}</li>
+              ))}
+            </ul>
           </div>
         )}
         {list && list.length > 0 && (
