@@ -28,6 +28,7 @@
 - 強制プッシュ（`--force` / `-f`）
 - Issue を作らずに作業を始める
 - パスワード・トークン・APIキーをコードや GitHub に載せる（`.env` に書き、`.gitignore` で除外済み）
+- シェルの中でファイルを書き込む（`sed -i`・`>`・`>>`・`Set-Content`・`tee`・python や node での書き込みなど）。作る・直すのは Write・Edit で、1 回に 1 ファイル。フック `block-shell-write.ps1` が止める（作業用フォルダー scratchpad の中だけは通る。#52）
 - ファイルの削除（`rm`・`Remove-Item`・`git rm`・`git clean` など）は、`.claude/settings.json` の `permissions.ask` で、毎回ユーザーに確認が出る。名前を指定して頼まれたものだけを消し、消す前に対象を見る。確認が出るのは書いた名前のコマンドだけで、`node` や `python` などの中から消す方法は止められない（使わない）。
 
 `.claude/settings.json` とフックでも止まる（フックを直したら `.claude/hooks/test-hooks.ps1` を動かす）。フックはすべての書き方を止められるわけではないので、公開するときは GitHub のルールセットでも main を守る。
