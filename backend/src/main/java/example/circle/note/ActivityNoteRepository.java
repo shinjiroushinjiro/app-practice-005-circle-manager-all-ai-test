@@ -3,7 +3,10 @@ package example.circle.note;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
+
+import example.circle.activity.ActivityCategory;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -94,6 +97,46 @@ public class ActivityNoteRepository {
 			.query((rs, n) -> new ActivityNote.Previous(rs.getLong("id"), rs.getObject("held_on", LocalDate.class),
 					rs.getString("title"), rs.getString("handover")))
 			.optional();
+	}
+
+	/** 探した 1 行分（メモの 4 つの欄と、活動の日付・題名・種類） */
+	public record Row(long activityId, LocalDate heldOn, String title, ActivityCategory category, String content,
+			String goodPoints, String improvements, String handover) {
+	}
+
+	/**
+	 * メモを探す（D-36）。words は全部を含むもの（4 つの欄か題名のどれかに）。category が null なら種類は問わない。
+	 * 新しい順に limit 件。LIKE の % _ \ は普通の文字として扱い、言葉は必ず「:名前」で渡す。
+	 */
+	public List<Row> search(List<String> words, ActivityCategory category, int limit) {
+		StringBuilder sql = new StringBuilder("""
+				SELECT a.id, a.held_on, a.title, a.category, n.content, n.good_points, n.improvements, n.handover
+				FROM activity_notes n JOIN activities a ON a.id = n.activity_id
+				WHERE TRUE
+				""");
+		for (int i = 0; i < words.size(); i++) {
+			sql.append(" AND (a.title ILIKE :w").append(i).append(" ESCAPE '\\'")
+				.append(" OR n.content ILIKE :w").append(i).append(" ESCAPE '\\'")
+				.append(" OR n.good_points ILIKE :w").append(i).append(" ESCAPE '\\'")
+				.append(" OR n.improvements ILIKE :w").append(i).append(" ESCAPE '\\'")
+				.append(" OR n.handover ILIKE :w").append(i).append(" ESCAPE '\\')");
+		}
+		if (category != null) {
+			sql.append(" AND a.category = :category");
+		}
+		sql.append(" ORDER BY a.held_on DESC, a.start_time DESC, a.id DESC LIMIT :limit");
+		JdbcClient.StatementSpec spec = jdbc.sql(sql.toString());
+		for (int i = 0; i < words.size(); i++) {
+			spec = spec.param("w" + i, "%" + words.get(i).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
+		}
+		if (category != null) {
+			spec = spec.param("category", category.name());
+		}
+		return spec.param("limit", limit)
+			.query((rs, n) -> new Row(rs.getLong("id"), rs.getObject("held_on", LocalDate.class), rs.getString("title"),
+					ActivityCategory.valueOf(rs.getString("category")), rs.getString("content"),
+					rs.getString("good_points"), rs.getString("improvements"), rs.getString("handover")))
+			.list();
 	}
 
 	private static ActivityNote map(ResultSet rs, int rowNum) throws SQLException {

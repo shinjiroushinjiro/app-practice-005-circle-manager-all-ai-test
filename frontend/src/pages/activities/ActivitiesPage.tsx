@@ -27,6 +27,7 @@ import { AttendanceTable } from './AttendanceTable';
 import { DetailHeading } from './DetailHeading';
 import { ManageBox } from './ManageBox';
 import { NoteBox } from './NoteBox';
+import { NoteSearch } from './NoteSearch';
 import { PrepBox } from './PrepBox';
 import { normalizeActivity, validateActivity, type ActivityFieldErrors } from './validate';
 
@@ -205,12 +206,18 @@ export function ActivitiesPage({ active, jump, dirtyRef }: PageProps) {
   useEffect(() => {
     if (!jump || jump === lastJump.current) return;
     lastJump.current = jump;
+    goToActivity(jump.id);
+    // 合図が来た時だけ動かす
+  }, [jump]);
+
+  // 帯や、メモを探した結果から、その活動を開く。書きかけの確認は、呼ぶ側が済ませる
+  function goToActivity(id: number) {
     userChose.current = true; // 開いた時の自動の選択を、後から重ねない
     setTaskReload((n) => n + 1);
     const seq = ++detailSeq.current;
     void (async () => {
       try {
-        const detail = await getActivity(jump.id);
+        const detail = await getActivity(id);
         if (seq !== detailSeq.current) return;
         openDetail(detail);
         setMonth(monthOf(detail.activity.heldOn));
@@ -220,8 +227,7 @@ export function ActivitiesPage({ active, jump, dirtyRef }: PageProps) {
       // 同じ月のままなら月の変化では読み直されない。消された活動が一覧に残らないよう、いつも読み直す
       void reloadList();
     })();
-    // 合図が来た時だけ動かす
-  }, [jump]);
+  }
 
   useEffect(() => {
     if (!anyDirty) return;
@@ -468,6 +474,11 @@ export function ActivitiesPage({ active, jump, dirtyRef }: PageProps) {
           }}
           onRetry={() => void reloadList()}
         />
+        <NoteSearch
+          onOpen={(id) => {
+            if (okToLeave()) goToActivity(id);
+          }}
+        />
       </section>
 
       <section className="right" aria-label="活動の詳細">
@@ -542,13 +553,13 @@ export function ActivitiesPage({ active, jump, dirtyRef }: PageProps) {
                   onCancelPaying={() => setPaying(null)}
                 />
                 <PrepBox
-                  key={selection.detail.activity.id}
+                  key={`prep-${selection.detail.activity.id}`}
                   activity={selection.detail.activity}
                   reloadSignal={taskReload}
                   onChanged={() => void reloadList()}
                 />
                 <NoteBox
-                  key={selection.detail.activity.id}
+                  key={`note-${selection.detail.activity.id}`}
                   activity={selection.detail.activity}
                   reloadSignal={taskReload}
                   onDirtyChange={setNoteDirty}

@@ -1,5 +1,8 @@
 package example.circle.note;
 
+import java.util.List;
+import java.util.stream.Stream;
+
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -62,6 +65,86 @@ public class ActivityNoteService {
 		if (repository.delete(activityId, version) == 0) {
 			throw whyNotChanged(activityId);
 		}
+	}
+
+	static final int SEARCH_LIMIT = 50;
+
+	static final int MAX_WORDS = 5;
+
+	static final int MAX_QUERY_LENGTH = 100;
+
+	private static final int SNIPPET_BEFORE = 15;
+
+	private static final int SNIPPET_LENGTH = 50;
+
+	/**
+	 * メモを探す（N-3・D-36〜D-38）。q は空白（全角も）で区切った言葉で、全部を含むもの。category が null なら種類は問わない。
+	 * 51 件読んで、50 件を超えたら truncated にする。
+	 */
+	@Transactional(readOnly = true)
+	public NoteSearchResult search(String q, example.circle.activity.ActivityCategory category) {
+		String text = q == null ? "" : q.strip();
+		if (text.length() > MAX_QUERY_LENGTH) {
+			throw ApiException.invalidField("q", "探す言葉は全部で " + MAX_QUERY_LENGTH + " 文字までです");
+		}
+		// 空白の決まりは画面（JavaScript の \s・trim）と合わせる: 全角の空白と、改行しない空白（U+00A0）も区切り
+		List<String> words = Stream.of(text.split("[\\s\\u3000\\u00A0]+")).filter(w -> !w.isEmpty()).toList();
+		if (words.size() > MAX_WORDS) {
+			throw ApiException.invalidField("q", "言葉は " + MAX_WORDS + " 個までです");
+		}
+		List<ActivityNoteRepository.Row> rows = repository.search(words, category, SEARCH_LIMIT + 1);
+		List<NoteSearchResult.Hit> hits = rows.stream().limit(SEARCH_LIMIT).map(r -> hit(r, words)).toList();
+		return new NoteSearchResult(hits, rows.size() > SEARCH_LIMIT);
+	}
+
+	/** 一致した欄と前回の文を決める。最初の言葉が入っている最初の欄（申し送り・改善点・良かった点・内容・題名の順） */
+	private static NoteSearchResult.Hit hit(ActivityNoteRepository.Row r, List<String> words) {
+		String[][] fields = { { "handover", r.handover() }, { "improvements", r.improvements() },
+				{ "goodPoints", r.goodPoints() }, { "content", r.content() }, { "title", r.title() } };
+		String key = null;
+		String value = null;
+		String first = words.isEmpty() ? null : words.get(0);
+		for (String[] f : fields) {
+			if (f[1].isEmpty()) {
+				continue;
+			}
+			if (first == null || indexOfIgnoreCase(f[1], first) >= 0) {
+				key = f[0];
+				value = f[1];
+				break;
+			}
+		}
+		if (key == null) { // 2 つ目以降の言葉だけが入っている場合など
+			key = "content";
+			value = r.content().isEmpty() ? r.title() : r.content();
+			for (String[] f : fields) {
+				if (!f[1].isEmpty()) {
+					key = f[0];
+					value = f[1];
+					break;
+				}
+			}
+		}
+		return new NoteSearchResult.Hit(r.activityId(), r.heldOn(), r.title(), r.category(), key,
+				snippet(value, first));
+	}
+
+	/** 大文字小文字を区別せずに探す。元の文字列の上で比べる（小文字にすると長さが変わる文字があるため） */
+	static int indexOfIgnoreCase(String text, String word) {
+		for (int i = 0; i + word.length() <= text.length(); i++) {
+			if (text.regionMatches(true, i, word, 0, word.length())) {
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	private static String snippet(String value, String word) {
+		String flat = value.replaceAll("\\s+", " ");
+		int at = word == null ? 0 : Math.max(0, indexOfIgnoreCase(flat, word));
+		int start = Math.max(0, at - SNIPPET_BEFORE);
+		int end = Math.min(flat.length(), start + SNIPPET_LENGTH);
+		return (start > 0 ? "…" : "") + flat.substring(start, end) + (end < flat.length() ? "…" : "");
 	}
 
 	private ActivityNote.View view(long activityId, ActivityNote note) {

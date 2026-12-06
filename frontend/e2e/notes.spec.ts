@@ -89,7 +89,7 @@ test('活動の種類を変えて保存すると、前回の申し送りの帯�
   const band = page.getByRole('complementary', { name: '前回の申し送り' });
   await expect(band).toBeVisible();
 
-  await page.getByLabel('種類').selectOption('ENGLISH');
+  await page.getByRole('region', { name: '活動の詳細' }).getByLabel('種類').selectOption('ENGLISH');
   await page.getByRole('button', { name: '保存', exact: true }).first().click();
   await expect(band).toHaveCount(0);
 });
