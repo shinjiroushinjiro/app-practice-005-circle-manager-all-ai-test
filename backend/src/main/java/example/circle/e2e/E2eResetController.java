@@ -27,6 +27,8 @@ public class E2eResetController {
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	@Transactional
 	public void reset() {
+		jdbc.sql("DELETE FROM expenses").update(); // 予約を指す経費を、先に消す
+		jdbc.sql("DELETE FROM opening_balance").update();
 		jdbc.sql("DELETE FROM reservations").update(); // 予約がある活動は消せないので、先に消す
 		jdbc.sql("DELETE FROM closed_days").update();
 		jdbc.sql("DELETE FROM fee_payments").update();
