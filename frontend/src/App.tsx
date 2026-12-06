@@ -15,6 +15,8 @@ export function App() {
   const [tab, setTab] = useState<Tab>('活動');
   // 「気をつけること」から会費のタブのその月へ移る合図。n は同じ月をもう一度押した時も移るため
   const [feeJump, setFeeJump] = useState<{ month: string; n: number } | null>(null);
+  // 「気をつけること」から活動のタブのその活動へ移る合図（同じ活動をもう一度押した時も移るため n を持つ）
+  const [activityJump, setActivityJump] = useState<{ id: number; n: number } | null>(null);
 
   // 左右の矢印（端では反対の端へ）・Home・End でタブを切り替え、その場所へ入力の位置も動かす
   function moveByKey(e: KeyboardEvent<HTMLDivElement>) {
@@ -64,12 +66,16 @@ export function App() {
           setTab('会費');
           setFeeJump((j) => ({ month, n: (j?.n ?? 0) + 1 }));
         }}
+        onOpenActivity={(id) => {
+          setTab('活動');
+          setActivityJump((j) => ({ id, n: (j?.n ?? 0) + 1 }));
+        }}
       />
       <main>
         {TABS.map((t) => (
           <div key={t} role="tabpanel" id={`panel-${t}`} aria-labelledby={`tab-${t}`} hidden={t !== tab}>
             {t === '活動' ? (
-              <ActivitiesPage active={tab === '活動'} />
+              <ActivitiesPage active={tab === '活動'} jump={activityJump} />
             ) : t === 'メンバー' ? (
               <MembersPage active={tab === 'メンバー'} />
             ) : t === '会費' ? (

@@ -12,6 +12,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import example.circle.common.TimeConfig;
 import example.circle.fee.FeeService;
+import example.circle.task.PrepTaskRepository;
+import example.circle.task.PrepTaskService;
 
 /**
  * 「気をつけること」（H-2、#41）を集める所。
@@ -20,28 +22,35 @@ import example.circle.fee.FeeService;
 @Service
 public class NoticeService {
 
-	static final String UNPAID_FEES = "UNPAID_FEES";
-
 	private final FeeService fees;
+
+	private final PrepTaskService tasks;
 
 	private final Clock clock;
 
-	public NoticeService(FeeService fees, Clock clock) {
+	public NoticeService(FeeService fees, PrepTaskService tasks, Clock clock) {
 		this.fees = fees;
+		this.tasks = tasks;
 		this.clock = clock;
 	}
 
-	/** 先月と今月の会費の未払いの人数（会費のタブと同じ数え方。F-3・D-6）。0 人の月は入れない */
+	/**
+	 * 近い活動の未完了の準備（D-31。日付の近い順）→ 先月と今月の会費の未払いの人数（会費のタブと同じ数え方。F-3・D-6）。
+	 * 0 件・0 人のものは入れない。
+	 */
 	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	public Notices notices() {
 		LocalDate today = TimeConfig.today(clock);
 		YearMonth thisMonth = YearMonth.from(today);
 		List<Notices.Item> items = new ArrayList<>();
+		for (PrepTaskRepository.OpenPrep p : tasks.upcomingOpen(today)) {
+			items.add(Notices.Item.upcomingPrep(p.activityId(), p.heldOn(), p.title(), p.openCount()));
+		}
 		// 先月 → 今月の順（古い未払いを先に）
 		for (YearMonth month : List.of(thisMonth.minusMonths(1), thisMonth)) {
 			int unpaid = fees.month(month, today).unpaidCount();
 			if (unpaid > 0) {
-				items.add(new Notices.Item(UNPAID_FEES, month, unpaid));
+				items.add(Notices.Item.unpaidFees(month, unpaid));
 			}
 		}
 		return new Notices(today, items);

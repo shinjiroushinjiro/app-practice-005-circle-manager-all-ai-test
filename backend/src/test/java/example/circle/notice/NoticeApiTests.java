@@ -93,6 +93,76 @@ class NoticeApiTests {
 		assertThat(notices().get("items").size()).isZero();
 	}
 
+	// ---- 近い活動の未完了の準備（T-3・D-31） ----
+
+	@Test
+	void 今日から7日後までの活動の未完了の準備を_日付の近い順に出す_境目は両方の日を含む() {
+		long in7 = activityWithTasks(today.plusDays(7), "7 日後の会", 1, 0);
+		long in8 = activityWithTasks(today.plusDays(8), "8 日後の会", 1, 0);
+		long todayActivity = activityWithTasks(today, "今日の会", 2, 1);
+		long in3 = activityWithTasks(today.plusDays(3), "3 日後の会", 3, 0);
+
+		JsonNode items = notices().get("items");
+		assertThat(items.size()).isEqualTo(3); // 8 日後は出さない
+		assertThat(items.get(0).get("activityId").asLong()).isEqualTo(todayActivity);
+		assertThat(items.get(0).get("kind").asString()).isEqualTo("UPCOMING_PREP");
+		assertThat(items.get(0).get("count").asInt()).isEqualTo(1); // 2 つのうち 1 つは完了
+		assertThat(items.get(0).get("title").asString()).isEqualTo("今日の会");
+		assertThat(items.get(0).get("heldOn").asString()).isEqualTo(today.toString());
+		assertThat(items.get(1).get("activityId").asLong()).isEqualTo(in3);
+		assertThat(items.get(1).get("count").asInt()).isEqualTo(3);
+		assertThat(items.get(2).get("activityId").asLong()).isEqualTo(in7);
+		assertThat(items.toString()).doesNotContain(String.valueOf(in8) + ",");
+	}
+
+	@Test
+	void 全部完了_中止_過ぎた活動_準備の無い活動は出さない() {
+		activityWithTasks(today.plusDays(1), "全部完了の会", 2, 2);
+		long cancelled = activityWithTasks(today.plusDays(2), "中止の会", 1, 0);
+		assertThat(put("/api/activities/" + cancelled + "/cancelled", Map.of("cancelled", true, "version", 0)))
+			.hasStatus(200);
+		activityWithTasks(today.minusDays(1), "過ぎた会", 1, 0);
+		activityWithTasks(today.plusDays(3), "準備の無い会", 0, 0);
+
+		assertThat(notices().get("items").size()).isZero();
+	}
+
+	@Test
+	void 準備の知らせは_会費の未払いより先に並び_準備の欄は会費の欄を使わない() {
+		member("架空 一郎");
+		activity(YearMonth.from(today).minusMonths(1).atDay(1)); // 先月に出席があり、未払い
+		long prep = activityWithTasks(today.plusDays(2), "近い会", 1, 0);
+
+		JsonNode items = notices().get("items");
+		assertThat(items.get(0).get("kind").asString()).isEqualTo("UPCOMING_PREP");
+		assertThat(items.get(0).get("activityId").asLong()).isEqualTo(prep);
+		assertThat(items.get(0).get("month").isNull()).isTrue();
+		assertThat(items.get(items.size() - 1).get("kind").asString()).isEqualTo("UNPAID_FEES");
+		assertThat(items.get(items.size() - 1).get("activityId").isNull()).isTrue();
+	}
+
+	/** 活動を作り、準備を total 個足して、そのうち done 個を完了にする。活動の id を返す */
+	private long activityWithTasks(LocalDate heldOn, String title, int total, int done) {
+		MvcTestResult created = post("/api/activities", Map.of("heldOn", heldOn.toString(), "startTime", "19:00",
+				"endTime", "21:00", "category", "READING", "title", title, "content", ""));
+		assertThat(created).hasStatus(201);
+		long id = json.readTree(created.getResponse().getContentAsByteArray()).get("activity").get("id").asLong();
+		for (int i = 0; i < total; i++) {
+			MvcTestResult r = post("/api/activities/" + id + "/tasks", Map.of("content", "準備 " + i));
+			assertThat(r).hasStatus(201);
+			if (i < done) {
+				JsonNode list = json.readTree(r.getResponse().getContentAsByteArray());
+				long taskId = list.get(i).get("id").asLong();
+				assertThat(put("/api/tasks/" + taskId + "/done", Map.of("done", true, "version", 0))).hasStatus(200);
+			}
+		}
+		return id;
+	}
+
+	private MvcTestResult put(String uri, Map<String, ?> b) {
+		return mvc.put().uri(uri).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(b)).exchange();
+	}
+
 	private JsonNode notices() {
 		MvcTestResult r = mvc.get().uri("/api/notices").exchange();
 		assertThat(r).hasStatus(200);

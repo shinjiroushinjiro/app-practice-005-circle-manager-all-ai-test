@@ -57,7 +57,7 @@ function sameForm(a: ActivityInput, b: ActivityInput): boolean {
   return (Object.keys(a) as (keyof ActivityInput)[]).every((k) => a[k] === b[k]);
 }
 
-export function ActivitiesPage({ active }: { active: boolean }) {
+export function ActivitiesPage({ active, jump }: { active: boolean; jump: { id: number; n: number } | null }) {
   const [month, setMonth] = useState<string | null>(null); // 最初は次の活動の月に決める（H-1）
   const [list, setList] = useState<Activity[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
@@ -180,6 +180,29 @@ export function ActivitiesPage({ active }: { active: boolean }) {
     wasActive.current = active;
     // selection の変化では動かさない（タブが切り替わった時だけ）
   }, [active]);
+
+  // 「気をつけること」の帯から来た時: その活動を開く（D-31）。書きかけがあれば、捨てるか確かめる。
+  // 上の「タブから戻った時」の読み直しより後に書く（同じ時に動いても、こちらの結果を使うため）
+  const lastJump = useRef(jump);
+  useEffect(() => {
+    if (!jump || jump === lastJump.current) return;
+    lastJump.current = jump;
+    if (!okToLeave()) return;
+    userChose.current = true; // 開いた時の自動の選択を、後から重ねない
+    setTaskReload((n) => n + 1);
+    const seq = ++detailSeq.current;
+    void (async () => {
+      try {
+        const detail = await getActivity(jump.id);
+        if (seq !== detailSeq.current) return;
+        openDetail(detail);
+        setMonth(monthOf(detail.activity.heldOn));
+      } catch (e) {
+        if (seq === detailSeq.current) showFailure(e);
+      }
+    })();
+    // 合図が来た時だけ動かす
+  }, [jump]);
 
   useEffect(() => {
     if (!dirty) return;
