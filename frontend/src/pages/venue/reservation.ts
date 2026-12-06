@@ -33,6 +33,16 @@ export const STATUS_LABEL: Record<ReservationStatus, string> = {
   CANCELLED: 'キャンセル',
 };
 
+/** 不可・キャンセルにする前の確認の文。経費に入れてあれば、経費は自動では消えないと知らせる（4.3・#90） */
+export function statusChangeMessage(r: Pick<Reservation, 'expenseCount'> | null, to: ReservationStatus): string {
+  const base = `予約を「${STATUS_LABEL[to]}」にします。元の状態には戻せません。`;
+  if (to !== 'CANCELLED') return base;
+  // r が null = 今の経費の数を読めなかった。無いように見せず、「確かめられなかった」と知らせる（D-52 と同じ考え方）
+  if (r === null) return `${base}\n\n経費に入れてあるか確かめられませんでした。入れてあれば、経費は自動では消えません。収支のタブで確かめてください。`;
+  if (r.expenseCount === 0) return base;
+  return `${base}\n\nこの予約から入れた経費が ${r.expenseCount} 件あります。経費は自動では消えません。収支のタブで、要らなければ消し、キャンセル料がかかれば足してください。`;
+}
+
 /** 有効な予約（D-41）。1 つの活動に 1 つまで */
 export const isActive = (s: ReservationStatus): boolean => s === 'PENDING' || s === 'CONFIRMED';
 

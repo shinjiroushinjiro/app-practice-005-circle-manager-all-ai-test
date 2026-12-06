@@ -19,7 +19,8 @@ public class ReservationRepository {
 
 	private static final String SELECT = """
 			SELECT r.id, r.room_id, rm.name AS room_name, r.activity_id, a.title AS activity_title, r.reserved_on,
-			       r.start_time, r.end_time, r.status, r.fee, r.version
+			       r.start_time, r.end_time, r.status, r.fee, r.version,
+			       (SELECT count(*) FROM expenses e WHERE e.reservation_id = r.id) AS expense_count
 			FROM reservations r
 			JOIN rooms rm ON rm.id = r.room_id
 			JOIN activities a ON a.id = r.activity_id
@@ -139,7 +140,8 @@ public class ReservationRepository {
 		return new Reservation(rs.getLong("id"), rs.getLong("room_id"), rs.getString("room_name"),
 				rs.getLong("activity_id"), rs.getString("activity_title"), rs.getObject("reserved_on", LocalDate.class),
 				rs.getObject("start_time", LocalTime.class), rs.getObject("end_time", LocalTime.class),
-				ReservationStatus.valueOf(rs.getString("status")), rs.getInt("fee"), rs.getInt("version"), List.of());
+				ReservationStatus.valueOf(rs.getString("status")), rs.getInt("fee"), rs.getInt("version"),
+				rs.getInt("expense_count"), List.of());
 	}
 
 	// ---- 警告の判定に使う読み取り（R-5・D-46〜D-48）。「重なる」は 開始 < 相手の終了 かつ 相手の開始 < 終了（D-47） ----

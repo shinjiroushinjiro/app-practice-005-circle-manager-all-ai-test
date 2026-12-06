@@ -37,6 +37,7 @@ import {
   nextStatuses,
   sameForm,
   sortEntries,
+  statusChangeMessage,
   toInput,
   validateReservation,
   type ReservationErrors,
@@ -284,18 +285,27 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
   }
 
   function changeStatus(r: Reservation, to: ReservationStatus) {
-    if (
-      (to === 'REJECTED' || to === 'CANCELLED') &&
-      !window.confirm(`予約を「${STATUS_LABEL[to]}」にします。元の状態には戻せません。`)
-    ) {
-      return;
-    }
-    void run(async () => {
-      const saved = await changeReservationStatus(r.id, r.version, to);
-      openEdit(saved);
-      setDone(`「${STATUS_LABEL[to]}」にしました`);
-      setReloadCount((n) => n + 1);
-    });
+    void (async () => {
+      if (busy) return;
+      // 確認は run の前に出す（やめても、今出ている知らせを消さない）。不可は経費と関係ないので、すぐ確認する
+      if (to === 'REJECTED' && !window.confirm(statusChangeMessage(r, to))) return;
+      if (to === 'CANCELLED') {
+        // 経費に入れてあるかは、開きっぱなしの古い画面の値でなく、今の値を読んで確かめる。
+        // 読めなかった時は null（「確かめられなかった」と知らせる）
+        const latest = await listActivityReservations(r.activityId).then(
+          (all) => all.find((x) => x.id === r.id) ?? null,
+          () => null,
+        );
+        // 他で変えられた後（版が違う）なら、確認せずに送る。API が断り、読み直しの案内が出る
+        if ((latest === null || latest.version === r.version) && !window.confirm(statusChangeMessage(latest, to))) return;
+      }
+      await run(async () => {
+        const saved = await changeReservationStatus(r.id, r.version, to);
+        openEdit(saved);
+        setDone(`「${STATUS_LABEL[to]}」にしました`);
+        setReloadCount((n) => n + 1);
+      });
+    })();
   }
 
   function openPanel(next: Selection) {
