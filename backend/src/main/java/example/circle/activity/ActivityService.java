@@ -6,6 +6,7 @@ import java.time.YearMonth;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -92,7 +93,15 @@ public class ActivityService {
 		if (a.heldOn().isBefore(TimeConfig.today(clock))) {
 			throw ApiException.rule("過ぎた活動は消せません。中止の印を付けてください");
 		}
-		if (activities.delete(id, version) == 0) {
+		int deleted;
+		try {
+			deleted = activities.delete(id, version);
+		}
+		catch (DataIntegrityViolationException e) {
+			// 予約がある活動は、DB の外部キーが消させない（予約は消さずに残す。D-42）
+			throw ApiException.rule("予約があるので消せません。中止にしてください");
+		}
+		if (deleted == 0) {
 			throw whyNotChanged(id);
 		}
 	}

@@ -6,6 +6,7 @@ import { NoticeBar } from './components/NoticeBar';
 import { ActivitiesPage } from './pages/activities/ActivitiesPage';
 import { FeesPage } from './pages/fees/FeesPage';
 import { MembersPage } from './pages/members/MembersPage';
+import { VenuePage } from './pages/venue/VenuePage';
 
 const TABS = ['活動', 'メンバー', '会費', '会場', '収支'] as const;
 type Tab = (typeof TABS)[number];
@@ -17,6 +18,8 @@ export function App() {
   const [feeJump, setFeeJump] = useState<{ month: string; n: number } | null>(null);
   // 「気をつけること」から活動のタブのその活動へ移る合図（同じ活動をもう一度押した時も移るため n を持つ）
   const [activityJump, setActivityJump] = useState<{ id: number; n: number } | null>(null);
+  // 活動の詳細の「会場の箱」から会場のタブのその予約へ移る合図
+  const [venueJump, setVenueJump] = useState<{ activityId: number; n: number } | null>(null);
   // 活動のタブに書きかけがあるか（活動のタブが書き込む）
   const activitiesDirty = useRef(false);
 
@@ -79,11 +82,22 @@ export function App() {
         {TABS.map((t) => (
           <div key={t} role="tabpanel" id={`panel-${t}`} aria-labelledby={`tab-${t}`} hidden={t !== tab}>
             {t === '活動' ? (
-              <ActivitiesPage active={tab === '活動'} jump={activityJump} dirtyRef={activitiesDirty} />
+              <ActivitiesPage
+                active={tab === '活動'}
+                jump={activityJump}
+                dirtyRef={activitiesDirty}
+                onOpenVenue={(activityId) => {
+                  if (activitiesDirty.current && !window.confirm('保存していない変更があります。捨てて移りますか？')) return;
+                  setTab('会場');
+                  setVenueJump((j) => ({ activityId, n: (j?.n ?? 0) + 1 }));
+                }}
+              />
             ) : t === 'メンバー' ? (
               <MembersPage active={tab === 'メンバー'} />
             ) : t === '会費' ? (
               <FeesPage active={tab === '会費'} jump={feeJump} />
+            ) : t === '会場' ? (
+              <VenuePage active={tab === '会場'} jump={venueJump} />
             ) : (
               <p className="soon">「{t}」は準備中です（段階 1〜3 の順に作ります）。</p>
             )}

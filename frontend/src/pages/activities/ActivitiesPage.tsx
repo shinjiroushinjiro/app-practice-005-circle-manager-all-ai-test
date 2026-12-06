@@ -29,6 +29,7 @@ import type { FoldState } from './Fold';
 import { ManageBox } from './ManageBox';
 import { NoteBox } from './NoteBox';
 import { NoteSearch } from './NoteSearch';
+import { VenueBox } from './VenueBox';
 import { PrepBox } from './PrepBox';
 import { normalizeActivity, validateActivity, type ActivityFieldErrors } from './validate';
 
@@ -66,9 +67,11 @@ type PageProps = {
   jump: { id: number; n: number } | null;
   /** 書きかけがあるか（App が、帯から移る前に確かめるために読む） */
   dirtyRef: { current: boolean };
+  /** 「会場の箱」から、会場のタブでこの活動の予約を開く */
+  onOpenVenue: (activityId: number) => void;
 };
 
-export function ActivitiesPage({ active, jump, dirtyRef }: PageProps) {
+export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProps) {
   const [month, setMonth] = useState<string | null>(null); // 最初は次の活動の月に決める（H-1）
   const [list, setList] = useState<Activity[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
@@ -91,7 +94,7 @@ export function ActivitiesPage({ active, jump, dirtyRef }: PageProps) {
   // メモの書きかけ（メモの箱が知らせる）。活動の欄とは別に数え、移る前の確認にだけ足す
   const [noteDirty, setNoteDirty] = useState(false);
   // 出欠・準備の折りたたみ。活動を移っても保つ（一度閉じたら、次の活動でも閉じたまま）
-  const [fold, setFold] = useState<FoldState>({ attendance: true, prep: true });
+  const [fold, setFold] = useState<FoldState>({ attendance: true, prep: true, venue: false });
   const anyDirty = dirty || noteDirty;
 
   // 出欠の表が新しくなるたび（選ぶ・欠席・中止・タブから戻る）に、その月の会費も読み直す。最後に始めた分だけを入れる
@@ -564,6 +567,14 @@ export function ActivitiesPage({ active, jump, dirtyRef }: PageProps) {
                   activity={selection.detail.activity}
                   reloadSignal={taskReload}
                   onChanged={() => void reloadList()}
+                />
+                <VenueBox
+                  key={`venue-${selection.detail.activity.id}`}
+                  activity={selection.detail.activity}
+                  reloadSignal={taskReload}
+                  open={fold.venue}
+                  onOpenChange={(open) => setFold((f) => ({ ...f, venue: open }))}
+                  onOpenVenue={onOpenVenue}
                 />
                 <NoteBox
                   key={`note-${selection.detail.activity.id}`}

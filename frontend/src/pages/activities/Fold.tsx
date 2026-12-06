@@ -32,4 +32,4 @@ export function Fold({ title, titleId, open, onOpenChange, forceOpen = false, ch
 }
 
 /** 折りたたみの開き閉じ（活動を移っても保つ。一度閉じたら、次の活動でも閉じたまま） */
-export type FoldState = { attendance: boolean; prep: boolean };
+export type FoldState = { attendance: boolean; prep: boolean; venue: boolean };
