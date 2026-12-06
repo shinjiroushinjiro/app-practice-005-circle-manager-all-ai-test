@@ -1,0 +1,61 @@
+// 画面の見た目の写真を、全部の画面で撮る（私が目で見て、ずれ・折り返し・読みにくさを探すための道具）。
+// 確かめることは何も無い。撮った写真は test-results/screens/ に出る（次の実行で消える）。
+// 機能を作るたびに、ここに画面を足し、撮った写真を実際に開いて見る（self-check.md 第 6 章）。
+import type { Page } from '@playwright/test';
+import { addActivityByApi, addMemberByApi, dayFromToday, expect, resetDb, test } from './fixtures';
+
+const SHOTS = 'test-results/screens';
+
+async function shot(page: Page, name: string) {
+  await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
+}
+
+test('全部の画面の写真を撮る', async ({ page, request }) => {
+  await resetDb(request);
+  const members = [] as number[];
+  for (const name of ['架空 出田', '架空 欠田', '架空 新田']) members.push(await addMemberByApi(request, name));
+  const past = await addActivityByApi(request, '架空の前の読書会', dayFromToday(-20));
+  const soon = await addActivityByApi(request, '架空の次の読書会', dayFromToday(2));
+  await addActivityByApi(request, '架空の英会話の会', dayFromToday(5));
+  await request.put(`/api/activities/${past}/note`, {
+    data: {
+      content: '架空の本の第 3 章を読んだ。\n感想を順番に話した。',
+      goodPoints: '全員が発言できた',
+      improvements: '時間が足りなかった',
+      handover: '次回は資料を先に配る',
+      version: null,
+    },
+  });
+  for (const content of ['会場の鍵を借りる', '資料を印刷する']) {
+    await request.post(`/api/activities/${soon}/tasks`, { data: { content } });
+  }
+
+  await page.goto('/');
+  await shot(page, '1-活動-帯と準備と前回の申し送り');
+
+  await page.getByRole('region', { name: '活動メモ' }).getByText('メモを書く').click();
+  await shot(page, '2-活動-メモを開いた');
+
+  await page.getByLabel(/^言葉/).fill('資料');
+  await page.getByRole('button', { name: '探す', exact: true }).click();
+  await expect(page.getByText('次回への申し送り: 次回は資料を先に配る')).toBeVisible();
+  await shot(page, '3-活動-メモを探した結果');
+
+  page.once('dialog', (d) => void d.accept()); // 書きかけは無いので出ないが、出ても進める
+  await page.getByRole('region', { name: '過去のメモを探す' }).getByRole('button', { name: /架空の前の読書会/ }).click();
+  await expect(page.getByRole('region', { name: '活動メモ' }).getByLabel('良かった点')).toHaveValue('全員が発言できた');
+  await shot(page, '4-活動-書いてあるメモ');
+
+  await page.getByRole('button', { name: '＋ 追加' }).click();
+  await shot(page, '5-活動-追加の欄');
+
+  for (const tab of ['メンバー', '会費', '会場', '収支']) {
+    await page.getByRole('tab', { name: tab }).click();
+    await shot(page, `6-${tab}`);
+  }
+  await page.getByRole('tab', { name: 'メンバー' }).click();
+  await page.getByRole('button', { name: /架空 出田/ }).first().click();
+  await shot(page, '7-メンバー-編集');
+
+  expect(members).toHaveLength(3);
+});
