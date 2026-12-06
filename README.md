@@ -31,6 +31,6 @@
 
 ## テスト
 - `frontend` で `npm test`（画面の計算）、`backend` で `.\gradlew.bat build`（API・SpotBugs）
-- `frontend` で `npm run e2e`（画面の自動操作）。テスト専用の DB を使うので、普段の API を止めてから動かす
+- `frontend` で `npm run e2e`（画面の自動操作）。テスト専用の DB を使うので、普段の API を止めてから動かす。データが多い時の速さ（100 名・10 年分）は、`VOLUME=1 npm run e2e -- e2e/volume.spec.ts` で測る（普段は動かさない）
 
 <!-- アプリが動き始めたら、画面の写真・機能・技術・動かし方・注意（サンプルは架空）を足す。100 行以内。 -->
