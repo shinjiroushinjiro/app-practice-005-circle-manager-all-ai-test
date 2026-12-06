@@ -61,6 +61,8 @@ export function PrepBox({ activity, reloadSignal, onChanged }: Props) {
       ++seq.current; // 前に始めた読み込みの結果で、保存の後の一覧を上書きしない
       setTasks(list);
       setLoadError(null);
+      // 直している途中のタスクが、一覧から無くなっていたら閉じる（読み込みの時と同じ）
+      setEditing((cur) => (cur && list.some((t) => t.id === cur.id) ? cur : null));
       onOk?.();
       onChanged();
     } catch (e) {
@@ -121,7 +123,7 @@ export function PrepBox({ activity, reloadSignal, onChanged }: Props) {
     <section className="box" aria-labelledby={titleId}>
       <h3 id={titleId}>準備{tasks && total > 0 ? `（済み ${doneCount} / ${total}）` : ''}</h3>
       {activity.cancelled && (
-        <div className="note">中止の活動です。準備は残りますが、左の一覧と上の帯には出ません。</div>
+        <div className="note">中止の活動です。準備は残りますが、左の一覧には出ません。</div>
       )}
       {!activity.cancelled && isPast(activity) && (
         <div className="note">過ぎた活動です。完了の付け忘れは、ここで直せます。</div>
