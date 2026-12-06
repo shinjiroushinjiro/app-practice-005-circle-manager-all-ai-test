@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,12 +47,19 @@ class NoticeApiTests {
 
 	@BeforeEach
 	void clean() {
+		jdbc.sql("DELETE FROM reservations").update();
 		jdbc.sql("DELETE FROM fee_payments").update();
 		jdbc.sql("UPDATE settings SET monthly_fee = 3000, version = 0").update();
 		jdbc.sql("DELETE FROM attendances").update();
 		jdbc.sql("DELETE FROM activities").update();
 		jdbc.sql("DELETE FROM members").update();
 		today = LocalDate.now(TimeConfig.ZONE);
+	}
+
+	/** 予約があると活動は消せない（D-42）ので、ほかのテストのために、予約を残さない */
+	@AfterEach
+	void removeReservations() {
+		jdbc.sql("DELETE FROM reservations").update();
 	}
 
 	@Test
@@ -143,6 +151,94 @@ class NoticeApiTests {
 		assertThat(items.get(0).get("month").isNull()).isTrue();
 		assertThat(items.get(items.size() - 1).get("kind").asString()).isEqualTo("UNPAID_FEES");
 		assertThat(items.get(items.size() - 1).get("activityId").isNull()).isTrue();
+	}
+
+	@Test
+	void 申請中の予約が無ければ_予約の知らせは出ない() {
+		long a = activityWithTasks(today.plusDays(3), "予約の無い会", 0, 0);
+		long r = reserve(a, today.plusDays(3));
+		assertThat(put("/api/reservations/" + r + "/status", Map.of("status", "CONFIRMED", "version", 0))).hasStatus(200);
+		assertThat(notices().get("items").size()).isZero(); // 確定は出さない
+	}
+
+	@Test
+	void 申請中のままの予約は_1つにまとめ_数と一番早い予約を添える_D53() {
+		long late = activityWithTasks(today.plusDays(20), "遅い会", 0, 0);
+		long early = activityWithTasks(today.plusDays(5), "早い会", 0, 0);
+		long past = activityWithTasks(today.minusDays(3), "過ぎた会", 0, 0);
+		reserve(late, today.plusDays(20));
+		reserve(early, today.plusDays(5));
+		reserve(past, today.minusDays(3)); // 過ぎた日でも、申請中のままなら数える
+
+		JsonNode items = notices().get("items");
+		assertThat(items.size()).isEqualTo(1);
+		JsonNode item = items.get(0);
+		assertThat(item.get("kind").asString()).isEqualTo("PENDING_RESERVATIONS");
+		assertThat(item.get("count").asInt()).isEqualTo(3);
+		assertThat(item.get("activityId").asLong()).isEqualTo(past); // 一番早い日付（過ぎた日）
+		assertThat(item.get("heldOn").asString()).isEqualTo(today.minusDays(3).toString());
+		assertThat(item.get("title").asString()).isEqualTo("過ぎた会");
+		assertThat(item.get("month").isNull()).isTrue();
+	}
+
+	@Test
+	void 確定_不可_キャンセルにした予約は数えない_中止の活動の申請中は数える() {
+		long a = activityWithTasks(today.plusDays(3), "確定の会", 0, 0);
+		long b = activityWithTasks(today.plusDays(4), "不可の会", 0, 0);
+		long c = activityWithTasks(today.plusDays(5), "キャンセルの会", 0, 0);
+		long d = activityWithTasks(today.plusDays(6), "中止の会", 0, 0);
+		long ra = reserve(a, today.plusDays(3));
+		long rb = reserve(b, today.plusDays(4));
+		long rc = reserve(c, today.plusDays(5));
+		reserve(d, today.plusDays(6));
+		assertThat(put("/api/reservations/" + ra + "/status", Map.of("status", "CONFIRMED", "version", 0))).hasStatus(200);
+		assertThat(put("/api/reservations/" + rb + "/status", Map.of("status", "REJECTED", "version", 0))).hasStatus(200);
+		assertThat(put("/api/reservations/" + rc + "/status", Map.of("status", "CANCELLED", "version", 0))).hasStatus(200);
+		assertThat(put("/api/activities/" + d + "/cancelled", Map.of("cancelled", true, "version", 0))).hasStatus(200);
+
+		JsonNode item = notices().get("items").get(0);
+		assertThat(item.get("count").asInt()).isEqualTo(1);
+		assertThat(item.get("title").asString()).isEqualTo("中止の会");
+	}
+
+	@Test
+	void 同じ日の申請中は_id_の小さい予約を添え_他団体の予約は数えない() {
+		long a = activityWithTasks(today.plusDays(3), "先の会", 0, 0);
+		long b = activityWithTasks(today.plusDays(3), "後の会", 0, 0);
+		reserve(a, today.plusDays(3));
+		reserve(b, today.plusDays(3));
+		jdbc.sql("""
+				INSERT INTO reservations (room_id, owner, reserved_on, start_time, end_time)
+				VALUES ((SELECT min(id) FROM rooms), 'OTHER', :d, '10:00', '11:00')
+				""")
+			.param("d", today.plusDays(1))
+			.update();
+
+		JsonNode item = notices().get("items").get(0);
+		assertThat(item.get("count").asInt()).isEqualTo(2);
+		assertThat(item.get("activityId").asLong()).isEqualTo(a);
+	}
+
+	@Test
+	void 申請中の予約の知らせは_準備と会費の未払いの後に並ぶ() {
+		member("架空 一郎");
+		activity(YearMonth.from(today).minusMonths(1).atDay(1));
+		long prep = activityWithTasks(today.plusDays(2), "近い会", 1, 0);
+		reserve(prep, today.plusDays(2));
+
+		JsonNode items = notices().get("items");
+		assertThat(items.get(0).get("kind").asString()).isEqualTo("UPCOMING_PREP");
+		assertThat(items.get(items.size() - 2).get("kind").asString()).isEqualTo("UNPAID_FEES");
+		assertThat(items.get(items.size() - 1).get("kind").asString()).isEqualTo("PENDING_RESERVATIONS");
+	}
+
+	/** 活動に、第 1 会議室の予約（申請中）を作る。予約の id を返す */
+	private long reserve(long activityId, LocalDate on) {
+		long room = jdbc.sql("SELECT id FROM rooms WHERE name = '第 1 会議室'").query(Long.class).single();
+		MvcTestResult r = post("/api/reservations", Map.of("activityId", activityId, "roomId", room, "reservedOn",
+				on.toString(), "startTime", "19:00", "endTime", "21:00"));
+		assertThat(r).hasStatus(201);
+		return json.readTree(r.getResponse().getContentAsByteArray()).get("id").asLong();
 	}
 
 	/** 活動を作り、準備を total 個足して、そのうち done 個を完了にする。活動の id を返す */

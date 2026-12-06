@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import example.circle.common.TimeConfig;
 import example.circle.fee.FeeService;
+import example.circle.reservation.ReservationService;
 import example.circle.task.PrepTaskRepository;
 import example.circle.task.PrepTaskService;
 
@@ -26,17 +27,20 @@ public class NoticeService {
 
 	private final PrepTaskService tasks;
 
+	private final ReservationService reservations;
+
 	private final Clock clock;
 
-	public NoticeService(FeeService fees, PrepTaskService tasks, Clock clock) {
+	public NoticeService(FeeService fees, PrepTaskService tasks, ReservationService reservations, Clock clock) {
 		this.fees = fees;
 		this.tasks = tasks;
+		this.reservations = reservations;
 		this.clock = clock;
 	}
 
 	/**
-	 * 近い活動の未完了の準備（D-31。日付の近い順）→ 先月と今月の会費の未払いの人数（会費のタブと同じ数え方。F-3・D-6）。
-	 * 0 件・0 人のものは入れない。
+	 * 近い活動の未完了の準備（D-31。日付の近い順）→ 先月と今月の会費の未払いの人数（会費のタブと同じ数え方。F-3・D-6）
+	 * → 申請中のままの予約（D-53。1 つにまとめる）。0 件・0 人のものは入れない。
 	 */
 	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	public Notices notices() {
@@ -53,6 +57,9 @@ public class NoticeService {
 				items.add(Notices.Item.unpaidFees(month, unpaid));
 			}
 		}
+		// 申請中のままの予約（D-53）。1 つにまとめて、一番早い予約を添える
+		reservations.pendingSummary()
+			.ifPresent(p -> items.add(Notices.Item.pendingReservations(p.count(), p.activityId(), p.earliestOn(), p.activityTitle())));
 		return new Notices(today, items);
 	}
 

@@ -202,6 +202,24 @@ public class ReservationRepository {
 			.single();
 	}
 
+	/** 申請中の予約の数と、一番早い（日付、同じなら id の小さい）予約。無ければ空（帯に使う。H-2・D-53） */
+	public Optional<PendingSummary> pendingSummary() {
+		return jdbc.sql("""
+				SELECT count(*) OVER () AS total, r.activity_id, a.title, r.reserved_on
+				FROM reservations r
+				JOIN activities a ON a.id = r.activity_id
+				WHERE r.owner = 'OWN' AND r.status = 'PENDING'
+				ORDER BY r.reserved_on, r.id
+				LIMIT 1
+				""")
+			.query((rs, n) -> new PendingSummary(rs.getInt("total"), rs.getLong("activity_id"), rs.getString("title"),
+					rs.getObject("reserved_on", LocalDate.class)))
+			.optional();
+	}
+
+	public record PendingSummary(int count, long activityId, String activityTitle, LocalDate earliestOn) {
+	}
+
 	/** 活動の日付・時刻（予約とのずれの判定に使う。R-7）。活動が無ければ空 */
 	public Optional<Schedule> activitySchedule(long activityId) {
 		return jdbc.sql("SELECT held_on, start_time, end_time FROM activities WHERE id = :id")
