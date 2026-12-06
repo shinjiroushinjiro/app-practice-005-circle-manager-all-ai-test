@@ -2,7 +2,10 @@ package example.circle.balance;
 
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -100,6 +103,27 @@ public class BalanceRepository {
 			.param("id", reservationId)
 			.query(String.class)
 			.optional();
+	}
+
+	/** 会費の収入の、月ごとの合計（受け取った日の月。E-3・D-5） */
+	public Map<YearMonth, Long> incomeByMonth() {
+		Map<YearMonth, Long> out = new HashMap<>();
+		jdbc.sql("SELECT date_trunc('month', received_on::timestamp)::date AS m, sum(amount) AS total FROM fee_payments GROUP BY 1")
+			.query((rs, n) -> out.put(YearMonth.from(rs.getObject("m", LocalDate.class)), rs.getLong("total")))
+			.list();
+		return out;
+	}
+
+	/** 経費の、月ごと・区分ごとの合計 */
+	public Map<YearMonth, Map<ExpenseCategory, Long>> expenseByMonth() {
+		Map<YearMonth, Map<ExpenseCategory, Long>> out = new HashMap<>();
+		jdbc.sql("SELECT date_trunc('month', spent_on::timestamp)::date AS m, category, sum(amount) AS total FROM expenses"
+				+ " GROUP BY 1, 2")
+			.query((rs, n) -> out.computeIfAbsent(YearMonth.from(rs.getObject("m", LocalDate.class)),
+					k -> new EnumMap<>(ExpenseCategory.class))
+				.put(ExpenseCategory.valueOf(rs.getString("category")), rs.getLong("total")))
+			.list();
+		return out;
 	}
 
 	/**
