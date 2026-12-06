@@ -60,6 +60,24 @@ test('書きかけがある時に押すと確かめ、やめると移らず書�
   await expect(detail(page).getByRole('heading', { level: 2 })).toContainText('架空の次の会');
 });
 
+test('ほかのタブで書きかけがある時に押してやめると、見ていたタブに残る（タブを先に切り替えない）', async ({ page, request }) => {
+  await activityWithTasks(request, '架空の近い会', 2, ['鍵を借りる']);
+  await activityWithTasks(request, '架空の次の会', 5, ['お菓子を買う']);
+  await page.goto('/');
+  await page.getByLabel(/^題名/).fill('架空の近い会（書きかけ）');
+  await page.getByRole('tab', { name: 'メンバー' }).click();
+
+  page.once('dialog', (d) => void d.dismiss());
+  await bar(page).getByRole('button', { name: /架空の次の会の準備/ }).click();
+  await expect(page.getByRole('tab', { name: 'メンバー' })).toHaveAttribute('aria-selected', 'true');
+
+  // 承知すると、活動のタブでその活動を開く
+  page.once('dialog', (d) => void d.accept());
+  await bar(page).getByRole('button', { name: /架空の次の会の準備/ }).click();
+  await expect(page.getByRole('tab', { name: '活動' })).toHaveAttribute('aria-selected', 'true');
+  await expect(detail(page).getByRole('heading', { level: 2 })).toContainText('架空の次の会');
+});
+
 test('他の画面で消された活動を帯から開くと「見つかりません」と出る', async ({ page, request }) => {
   await activityWithTasks(request, '架空の近い会', 2, ['鍵を借りる']);
   const gone = await activityWithTasks(request, '架空の消される会', 5, ['お菓子を買う']);

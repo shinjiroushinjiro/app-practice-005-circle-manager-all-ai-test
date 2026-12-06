@@ -57,7 +57,15 @@ function sameForm(a: ActivityInput, b: ActivityInput): boolean {
   return (Object.keys(a) as (keyof ActivityInput)[]).every((k) => a[k] === b[k]);
 }
 
-export function ActivitiesPage({ active, jump }: { active: boolean; jump: { id: number; n: number } | null }) {
+type PageProps = {
+  active: boolean;
+  /** 「気をつけること」から、この活動を開く合図 */
+  jump: { id: number; n: number } | null;
+  /** 書きかけがあるか（App が、帯から移る前に確かめるために読む） */
+  dirtyRef: { current: boolean };
+};
+
+export function ActivitiesPage({ active, jump, dirtyRef }: PageProps) {
   const [month, setMonth] = useState<string | null>(null); // 最初は次の活動の月に決める（H-1）
   const [list, setList] = useState<Activity[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
@@ -153,14 +161,15 @@ export function ActivitiesPage({ active, jump }: { active: boolean; jump: { id: 
         const next = await nextActivity();
         if (cancelled) return;
         if (next) {
-          setMonth(monthOf(next.heldOn));
+          // 返事が遅れる間に、帯から別の月の活動へ移っていたら、その月を上書きしない（レビューの指摘）
+          setMonth((m) => m ?? monthOf(next.heldOn));
           const detail = await getActivity(next.id);
           if (!cancelled && !userChose.current) openDetail(detail);
         } else {
-          setMonth(monthOf(todayInTokyo()));
+          setMonth((m) => m ?? monthOf(todayInTokyo()));
         }
       } catch {
-        if (!cancelled) setMonth(monthOf(todayInTokyo()));
+        if (!cancelled) setMonth((m) => m ?? monthOf(todayInTokyo()));
       }
     })();
     return () => {
@@ -181,13 +190,17 @@ export function ActivitiesPage({ active, jump }: { active: boolean; jump: { id: 
     // selection の変化では動かさない（タブが切り替わった時だけ）
   }, [active]);
 
-  // 「気をつけること」の帯から来た時: その活動を開く（D-31）。書きかけがあれば、捨てるか確かめる。
+  // 書きかけがあるかを、App が見られるようにする（帯から移る前に、タブを切り替えずに確かめるため）
+  useEffect(() => {
+    dirtyRef.current = dirty;
+  }, [dirty, dirtyRef]);
+
+  // 「気をつけること」の帯から来た時: その活動を開く（D-31）。書きかけの確認は、タブを切り替える前に App が済ませている。
   // 上の「タブから戻った時」の読み直しより後に書く（同じ時に動いても、こちらの結果を使うため）
   const lastJump = useRef(jump);
   useEffect(() => {
     if (!jump || jump === lastJump.current) return;
     lastJump.current = jump;
-    if (!okToLeave()) return;
     userChose.current = true; // 開いた時の自動の選択を、後から重ねない
     setTaskReload((n) => n + 1);
     const seq = ++detailSeq.current;
@@ -200,6 +213,8 @@ export function ActivitiesPage({ active, jump }: { active: boolean; jump: { id: 
       } catch (e) {
         if (seq === detailSeq.current) showFailure(e);
       }
+      // 同じ月のままなら月の変化では読み直されない。消された活動が一覧に残らないよう、いつも読み直す
+      void reloadList();
     })();
     // 合図が来た時だけ動かす
   }, [jump]);

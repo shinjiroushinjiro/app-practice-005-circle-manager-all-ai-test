@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -112,7 +114,9 @@ class NoticeApiTests {
 		assertThat(items.get(1).get("activityId").asLong()).isEqualTo(in3);
 		assertThat(items.get(1).get("count").asInt()).isEqualTo(3);
 		assertThat(items.get(2).get("activityId").asLong()).isEqualTo(in7);
-		assertThat(items.toString()).doesNotContain(String.valueOf(in8) + ",");
+		List<Long> shown = new ArrayList<>();
+		items.forEach(n -> shown.add(n.get("activityId").asLong()));
+		assertThat(shown).containsExactly(todayActivity, in3, in7).doesNotContain(in8);
 	}
 
 	@Test
