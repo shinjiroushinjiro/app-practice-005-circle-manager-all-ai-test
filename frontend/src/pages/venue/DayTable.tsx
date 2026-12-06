@@ -39,34 +39,32 @@ const MIN_TRACK = 44;
 
 export function DayTable({ date, onDateChange, reloadKey, onPick, marker }: Props) {
   const [loaded, setLoaded] = useState<DayAvailability | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // 失敗は「どの日の失敗か」と一緒に持つ（別の日に、前の日の失敗を出さない）
+  const [failure, setFailure] = useState<{ date: string; message: string } | null>(null);
   const [retry, setRetry] = useState(0);
   const seq = useRef(0);
 
   useEffect(() => {
     const mine = ++seq.current;
-    if (!date) {
-      setLoaded(null);
-      setError(null);
-      return;
-    }
+    if (!date) return; // 日付が空の間は、表も失敗の文も出さない（下で date を見て出し分ける）
     getDayAvailability(date).then(
       (d) => {
         if (mine !== seq.current) return;
         setLoaded(d);
-        setError(null);
+        setFailure(null);
       },
       (e: unknown) => {
         if (mine !== seq.current) return;
         // 古い表を残さない（取れていない日の「空き」を見せない）
         setLoaded(null);
-        setError(e instanceof ApiFailure ? e.message : NETWORK_MESSAGE);
+        setFailure({ date, message: e instanceof ApiFailure ? e.message : NETWORK_MESSAGE });
       },
     );
   }, [date, reloadKey, retry]);
 
   // 取り直している間も、別の日の表は出さない（日付が変わった時は、読み込み中にする）
   const data = loaded && loaded.date === date ? loaded : null;
+  const error = date && failure?.date === date ? failure.message : null;
 
   // 表の範囲（8:00〜22:00）に入らない予約は、隠さず文字で知らせる
   const outside: string[] = [];
@@ -98,8 +96,8 @@ export function DayTable({ date, onDateChange, reloadKey, onPick, marker }: Prop
       {date && !data && !error && <p className="gray">読み込み中…</p>}
       {data && (
         <>
-          <div className="dt-grid" role="list" aria-label={`${formatDay(data.date)}の部屋ごとの予定`}>
-            <div className="dt-row dt-axis" aria-hidden="true">
+          <ul className="dt-grid" role="list" aria-label={`${formatDay(data.date)}の部屋ごとの予定`}>
+            <li className="dt-row dt-axis" aria-hidden="true">
               <div className="dt-name" />
               <div className="dt-track">
                 {marks
@@ -110,7 +108,7 @@ export function DayTable({ date, onDateChange, reloadKey, onPick, marker }: Prop
                     </span>
                   ))}
               </div>
-            </div>
+            </li>
             {data.rooms.map((row) => {
               const mark = marker && marker.roomId === row.room.id ? place(marker.start, marker.end) : null;
               // 自分たちの予約と他団体の予約を、時間が重なれば別の段に分ける（どれも押せるように）
@@ -122,7 +120,7 @@ export function DayTable({ date, onDateChange, reloadKey, onPick, marker }: Prop
               const laneCount = Math.max(1, ...lanes.map((l) => l + 1));
               const trackHeight = Math.max(MIN_TRACK, 4 + laneCount * LANE_HEIGHT);
               return (
-                <div key={row.room.id} className="dt-row" role="listitem" aria-label={`${row.room.name}（${row.room.capacity} 名）`}>
+                <li key={row.room.id} className="dt-row" aria-label={`${row.room.name}（${row.room.capacity} 名）`}>
                   <div className="dt-name">
                     {row.room.name}
                     <small>{row.room.capacity} 名</small>
@@ -188,10 +186,10 @@ export function DayTable({ date, onDateChange, reloadKey, onPick, marker }: Prop
                       />
                     )}
                   </div>
-                </div>
+                </li>
               );
             })}
-          </div>
+          </ul>
           <p className="dt-legend">
             <span className="dt-key dt-own dt-CONFIRMED">確定</span>
             <span className="dt-key dt-own dt-PENDING">申請中</span>
