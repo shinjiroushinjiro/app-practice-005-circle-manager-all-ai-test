@@ -122,3 +122,104 @@ test('別のウィンドウでキャンセルされた予約は、保存で断�
   await expect(balance(page).getByRole('alert')).toContainText('確定した予約だけ');
   await expect(page.getByRole('form', { name: '経費を足す' })).toBeVisible(); // 入力は残る
 });
+
+// ---- キャンセルの前の知らせ（4.3・#90） ----
+
+async function addExpenseFromReservation(request: APIRequestContext, reservationId: number) {
+  const res = await request.post('/api/expenses', {
+    data: { reservationId, spentOn: dayFromToday(0), category: 'FACILITY', amount: 500, memo: '' },
+  });
+  expect(res.status()).toBe(201);
+}
+
+async function expenseCount(request: APIRequestContext) {
+  const month = dayFromToday(0).slice(0, 7);
+  return ((await (await request.get(`/api/expenses?month=${month}`)).json()) as unknown[]).length;
+}
+
+test('経費に入れた予約をキャンセルにする前に、経費が残ることを知らせる。経費は消えない', async ({ page, request }) => {
+  const created = await reserve(request, '架空の会場の会', true);
+  await addExpenseFromReservation(request, created.id);
+  await openReservation(page, '架空の会場の会');
+
+  let message = '';
+  page.once('dialog', (d) => {
+    message = d.message();
+    void d.accept();
+  });
+  await detail(page).getByRole('button', { name: 'キャンセルにする' }).click();
+  await expect(detail(page).getByText('「キャンセル」にしました')).toBeVisible();
+  expect(message).toContain('経費が 1 件あります');
+  expect(message).toContain('自動では消えません');
+  expect(await expenseCount(request)).toBe(1);
+});
+
+test('知らせで「やめる」を選ぶと、予約は確定のまま', async ({ page, request }) => {
+  const created = await reserve(request, '架空の会場の会', true);
+  await addExpenseFromReservation(request, created.id);
+  await openReservation(page, '架空の会場の会');
+
+  page.once('dialog', (d) => void d.dismiss());
+  await detail(page).getByRole('button', { name: 'キャンセルにする' }).click();
+  await expect(detail(page).getByRole('button', { name: 'キャンセルにする' })).toBeEnabled();
+  await expect(detail(page).getByText('状態: 確定')).toBeVisible();
+});
+
+test('経費の無い予約には、経費のことを書かない', async ({ page, request }) => {
+  await reserve(request, '架空の会場の会', true);
+  await openReservation(page, '架空の会場の会');
+  let message = '';
+  page.once('dialog', (d) => {
+    message = d.message();
+    void d.accept();
+  });
+  await detail(page).getByRole('button', { name: 'キャンセルにする' }).click();
+  await expect(detail(page).getByText('「キャンセル」にしました')).toBeVisible();
+  expect(message).not.toContain('経費');
+});
+
+test('今の経費の数を読めない時は、「確かめられなかった」と知らせる', async ({ page, request }) => {
+  await reserve(request, '架空の会場の会', true);
+  await openReservation(page, '架空の会場の会');
+  await page.route('**/api/activities/*/reservations', (route) => route.abort());
+
+  let message = '';
+  page.once('dialog', (d) => {
+    message = d.message();
+    void d.dismiss();
+  });
+  await detail(page).getByRole('button', { name: 'キャンセルにする' }).click();
+  await expect.poll(() => message).toContain('確かめられませんでした');
+  await expect(detail(page).getByText('状態: 確定')).toBeVisible();
+});
+
+test('別のウィンドウで先に変えられた予約は、確認を出さずに送り、断られる', async ({ page, request }) => {
+  const created = await reserve(request, '架空の会場の会', true);
+  await openReservation(page, '架空の会場の会');
+  const changed = await request.put(`/api/reservations/${created.id}/status`, { data: { status: 'CANCELLED', version: created.version + 1 } });
+  expect(changed.status()).toBe(200);
+
+  let dialogs = 0;
+  page.on('dialog', (d) => {
+    dialogs += 1;
+    void d.dismiss();
+  });
+  await detail(page).getByRole('button', { name: 'キャンセルにする' }).click();
+  await expect(page.getByRole('alert')).toBeVisible(); // 古い版は API が断る
+  expect(dialogs).toBe(0);
+});
+
+test('開きっぱなしの古い画面でも、後から入れた経費を知らせる', async ({ page, request }) => {
+  const created = await reserve(request, '架空の会場の会', true);
+  await openReservation(page, '架空の会場の会'); // この時点で経費は 0 件
+  await addExpenseFromReservation(request, created.id); // 別のウィンドウで経費に入れた
+
+  let message = '';
+  page.once('dialog', (d) => {
+    message = d.message();
+    void d.accept();
+  });
+  await detail(page).getByRole('button', { name: 'キャンセルにする' }).click();
+  await expect(detail(page).getByText('「キャンセル」にしました')).toBeVisible();
+  expect(message).toContain('経費が 1 件あります');
+});

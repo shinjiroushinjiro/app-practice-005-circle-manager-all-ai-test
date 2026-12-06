@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { Room } from '../../api/reservations';
-import { emptyForm, entryKey, feeFor, isActive, nextStatuses, sortEntries, validateReservation, type Entry } from './reservation';
+import {
+  emptyForm,
+  entryKey,
+  feeFor,
+  isActive,
+  nextStatuses,
+  sortEntries,
+  statusChangeMessage,
+  validateReservation,
+  type Entry,
+} from './reservation';
 
 const room: Room = { id: 1, name: '第 1 会議室', capacity: 10, feePer2h: 500 };
 
@@ -47,7 +57,7 @@ describe('validateReservation（D-39）', () => {
 describe('sortEntries（#72）', () => {
   const own = (id: number, on: string, start: string): Entry => ({
     kind: 'own',
-    item: { id, roomId: 1, roomName: '第 1 会議室', activityId: 1, activityTitle: 'x', reservedOn: on, startTime: start, endTime: '23:00', status: 'PENDING', fee: 0, version: 0, warnings: [] },
+    item: { id, roomId: 1, roomName: '第 1 会議室', activityId: 1, activityTitle: 'x', reservedOn: on, startTime: start, endTime: '23:00', status: 'PENDING', fee: 0, version: 0, expenseCount: 0, warnings: [] },
   });
   const other = (id: number, on: string, start: string): Entry => ({
     kind: 'other',
@@ -82,5 +92,22 @@ describe('状態の決まり（D-40・D-41）', () => {
     expect(isActive('CONFIRMED')).toBe(true);
     expect(isActive('REJECTED')).toBe(false);
     expect(isActive('CANCELLED')).toBe(false);
+  });
+});
+
+describe('statusChangeMessage（4.3・#90）', () => {
+  it('経費が無ければ、経費のことは書かない', () => {
+    expect(statusChangeMessage({ expenseCount: 0 }, 'CANCELLED')).not.toContain('経費');
+  });
+  it('経費があるキャンセルには、件数と「自動では消えない」を書く', () => {
+    const m = statusChangeMessage({ expenseCount: 2 }, 'CANCELLED');
+    expect(m).toContain('2 件');
+    expect(m).toContain('自動では消えません');
+  });
+  it('経費の数を読めなかった時は、「確かめられなかった」と書く', () => {
+    expect(statusChangeMessage(null, 'CANCELLED')).toContain('確かめられませんでした');
+  });
+  it('不可には、経費のことを書かない', () => {
+    expect(statusChangeMessage({ expenseCount: 1 }, 'REJECTED')).not.toContain('経費');
   });
 });

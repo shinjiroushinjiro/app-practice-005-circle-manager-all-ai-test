@@ -53,6 +53,7 @@ class ReservationApiTests {
 
 	@BeforeEach
 	void clean() {
+		jdbc.sql("DELETE FROM expenses").update();
 		jdbc.sql("DELETE FROM reservations").update();
 		jdbc.sql("DELETE FROM fee_payments").update();
 		jdbc.sql("DELETE FROM attendances").update();
@@ -65,7 +66,26 @@ class ReservationApiTests {
 	/** 予約があると活動は消せない（D-42）ので、ほかのテストの後片付けのために、予約を残さない */
 	@AfterEach
 	void removeReservations() {
+		jdbc.sql("DELETE FROM expenses").update();
 		jdbc.sql("DELETE FROM reservations").update();
+	}
+
+	@Test
+	void 予約の返事に_その予約から入れた経費の数が付き_キャンセルしても経費は残る() {
+		long a = activity(today.plusDays(7));
+		long id = body(create(a, room1, today.plusDays(7), "19:00", "21:00"), 201).get("id").asLong();
+		assertThat(body(status(id, "CONFIRMED", 0), 200).get("expenseCount").asInt()).isZero();
+
+		Map<String, Object> expense = Map.of("reservationId", id, "spentOn", today.plusDays(7).toString(),
+				"category", "FACILITY", "amount", 500);
+		assertThat(post("/api/expenses", expense)).hasStatus(201);
+		assertThat(post("/api/expenses", Map.of("spentOn", today.toString(), "category", "OTHER", "amount", 100)))
+			.hasStatus(201); // 予約と関係ない経費は数えない
+
+		JsonNode listed = body(mvc.get().uri("/api/activities/" + a + "/reservations").exchange(), 200);
+		assertThat(listed.get(0).get("expenseCount").asInt()).isEqualTo(1);
+		assertThat(body(status(id, "CANCELLED", 1), 200).get("expenseCount").asInt()).isEqualTo(1);
+		assertThat(count("SELECT count(*) FROM expenses")).isEqualTo(2); // 経費は自動では消えない
 	}
 
 	// ---- 部屋（R-1） ----

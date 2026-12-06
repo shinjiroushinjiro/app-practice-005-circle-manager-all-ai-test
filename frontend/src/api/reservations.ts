@@ -23,6 +23,8 @@ export type Reservation = {
   status: ReservationStatus;
   fee: number;
   version: number;
+  /** この予約から「経費に入れた」経費の数（キャンセルの前に知らせる。4.3） */
+  expenseCount: number;
   warnings: Warning[];
 };
 
