@@ -128,7 +128,9 @@
 | 項目 | 決まり |
 |---|---|
 | 名前 | 必須、1〜50 文字 |
-| 活動の題名・準備タスクの内容・利用不可日の理由 | 100 文字まで。活動の題名と準備タスクの内容は必須、理由は任意 |
+| 活動の題名・準備タスクの内容 | 必須、100 文字まで |
+| 利用不可日の理由 | 任意、50 文字まで（D-44） |
+| 他団体の予約の団体名・メモ | 任意、30 文字まで（D-43） |
 | 活動の内容・メモ・活動メモの各欄 | 2,000 文字まで |
 | 金額（月会費の設定・経費・初期残高） | 円の整数。月会費と経費は 1〜1,000,000、初期残高は 0〜10,000,000（マイナスは不可） |
 | 時刻 | 15 分ごと。終了は開始より後 |
@@ -249,6 +251,7 @@ erDiagram
   activities ||--o| activity_notes : "活動メモ"
   activities ||--o{ reservations : "自分たちの予約"
   rooms ||--o{ reservations : "部屋"
+  rooms |o--o{ closed_days : "利用不可日（部屋が空なら全部の部屋）"
   reservations |o--o{ expenses : "経費に入れた施設利用料"
 
   members {
@@ -314,12 +317,15 @@ erDiagram
     time end_time
     string status "申請中・確定・不可・キャンセル（他団体は無し）"
     int fee "予約した時の料金（円）"
+    string label "団体名・メモ（他団体の予約だけ。30 文字まで）"
     int version
   }
-  facility_closures {
+  closed_days {
     bigint id PK
+    bigint room_id FK "空なら全部の部屋"
     date closed_on "利用不可日"
-    string reason
+    string reason "任意・50 文字まで"
+    int version
   }
   expenses {
     bigint id PK

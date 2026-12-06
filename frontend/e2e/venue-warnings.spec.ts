@@ -166,6 +166,21 @@ test('時間が重なる予約は、表で別の段に分かれ、どちらも�
   await expect(detail(page).getByRole('heading', { name: '他団体の予約の記録' })).toBeVisible();
 });
 
+test('表の範囲（8:00〜22:00）に入らない予約は、隠さず文字で知らせる（D-50）', async ({ page, request }) => {
+  const day = dayFromToday(3);
+  await otherByApi(request, await roomId(request, '小会議室'), day, '06:00', '09:00', '架空の早朝教室'); // 一部はみ出す
+  await otherByApi(request, await roomId(request, '第 1 会議室'), day, '22:00', '23:00', '架空の夜間教室'); // 全部はみ出す
+  await page.goto('/');
+  await openVenue(page);
+  await page.locator('#day-date').fill(day);
+  const note = table(page).getByRole('status').filter({ hasText: '表の範囲（8:00〜22:00）に入らない予約があります' });
+  await expect(note).toContainText('小会議室 06:00〜09:00');
+  await expect(note).toContainText('第 1 会議室 22:00〜23:00');
+  // 一部はみ出す予約は、範囲の中だけ表に出る。全部はみ出す予約は、表に出ない（文字だけ）
+  await expect(table(page).getByRole('button', { name: /他団体 06:00〜09:00/ })).toBeVisible();
+  await expect(table(page).getByRole('button', { name: /他団体 22:00〜23:00/ })).toHaveCount(0);
+});
+
 test('日付を変えた直後は、前の日の表を出さず、読み込み中にする（D-52）', async ({ page, request }) => {
   const day = dayFromToday(3);
   const other = dayFromToday(5);
@@ -194,6 +209,28 @@ test('空きの表が読み込めない時は、空きがあるように見せ�
   await expect(table(page).getByRole('listitem')).toHaveCount(0); // 部屋の行（空き）を出さない
   await page.unroute('**/api/venue/day*');
   await table(page).getByRole('button', { name: 'もう一度読み込む' }).click();
+  await expect(table(page).getByRole('listitem')).toHaveCount(4);
+});
+
+test('ある日の読み込みの失敗は、別の日に持ち越さない（D-52）', async ({ page }) => {
+  const bad = dayFromToday(3);
+  const good = dayFromToday(4);
+  await page.goto('/');
+  await page.route('**/api/venue/day*', async (route) => {
+    if (route.request().url().includes(`date=${bad}`)) {
+      await route.fulfill({ status: 502, body: '' });
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 1200)); // 別の日の読み込みを遅らせて、読み込み中の様子を見る
+    await route.continue();
+  });
+  await openVenue(page);
+  await page.locator('#day-date').fill(bad);
+  await expect(table(page).getByRole('alert')).toContainText('読み込めませんでした');
+  await page.locator('#day-date').fill(good);
+  // 別の日を読み込んでいる間は、前の日の失敗の文を出さず、読み込み中にする
+  await expect(table(page).getByText('読み込み中…')).toBeVisible();
+  await expect(table(page).getByRole('alert')).toHaveCount(0);
   await expect(table(page).getByRole('listitem')).toHaveCount(4);
 });
 

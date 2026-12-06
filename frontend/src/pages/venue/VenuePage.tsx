@@ -370,9 +370,12 @@ export function VenuePage({ active, jump }: Props) {
         : selection.mode === 'closed' && selection.item
           ? selection.item.closedOn
           : '';
-  useEffect(() => {
+  // 開いているものの日付が変わった時だけ、表の日付を合わせる（描画の中で直す、React の勧める書き方）
+  const [seenFocusDay, setSeenFocusDay] = useState(focusDay);
+  if (focusDay !== seenFocusDay) {
+    setSeenFocusDay(focusDay);
     if (focusDay) setTableDate(focusDay);
-  }, [focusDay]);
+  }
   // 右で入れている時間の印（表と同じ日で、部屋と時刻が整っている時だけ）
   const marker =
     (selection.mode === 'new' || selection.mode === 'edit') &&

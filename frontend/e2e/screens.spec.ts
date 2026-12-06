@@ -78,6 +78,7 @@ test('全部の画面の写真を撮る', async ({ page, request }) => {
 
   for (const tab of ['メンバー', '会費', '会場', '収支']) {
     await page.getByRole('tab', { name: tab }).click();
+    if (tab === '会場') await expect(page.getByTestId('day-table').getByRole('listitem')).toHaveCount(4);
     await shot(page, `6-${tab}`);
   }
   // 会場のタブ: 予約を選んだ状態と、追加の欄
@@ -85,6 +86,8 @@ test('全部の画面の写真を撮る', async ({ page, request }) => {
   const venueList = page.getByRole('region', { name: '予約の一覧' });
   await venueList.getByRole('button', { name: /第 1 会議室.*申請中/ }).click();
   await expect(page.getByRole('region', { name: '予約の詳細' }).getByRole('heading', { name: /の予約/ })).toBeVisible();
+  // 「その日の空き」の表が読み込まれてから撮る（読み込み前に撮ると、下が切れた写真になる）
+  await expect(page.getByTestId('day-table').getByRole('listitem')).toHaveCount(4);
   await shot(page, '6b-会場-予約を選んだ');
   await venueList.getByRole('button', { name: '＋ 追加' }).click();
   await shot(page, '6c-会場-追加の欄');
@@ -93,6 +96,7 @@ test('全部の画面の写真を撮る', async ({ page, request }) => {
   await page.getByRole('region', { name: '予約の詳細' }).getByLabel('施設の利用不可日').check();
   await shot(page, '6e-会場-利用不可日の追加');
   await venueList.getByRole('button', { name: /利用不可/ }).click();
+  await expect(page.getByTestId('day-table').getByRole('listitem')).toHaveCount(4);
   await shot(page, '6f-会場-利用不可日を選んだ');
   await page.getByRole('tab', { name: 'メンバー' }).click();
   await page.getByRole('button', { name: /架空 出田/ }).first().click();
