@@ -48,7 +48,7 @@ export function AttendanceTable(props: TableProps) {
       {detail.attendances.length === 0 ? (
         <p className="gray">対象者がいません（作った時に、在籍のメンバーがいませんでした）。</p>
       ) : (
-        <table>
+        <table className="attend-table">
           <thead>
             <tr>
               <th>名前</th>
@@ -60,8 +60,10 @@ export function AttendanceTable(props: TableProps) {
             {detail.attendances.map((t) => (
               <tr key={t.memberId} className={t.absent ? 'absent-row' : undefined}>
                 <td>
-                  {t.name}
-                  {t.memberStatus !== 'ACTIVE' && <span className="gray">（今は{STATUS_LABEL[t.memberStatus]}）</span>}
+                  <span className="member-name">
+                    {t.name}
+                    {t.memberStatus !== 'ACTIVE' && <span className="gray">（今は{STATUS_LABEL[t.memberStatus]}）</span>}
+                  </span>
                 </td>
                 <td>
                   <button

@@ -1,5 +1,5 @@
 // 会費の画面（要件定義書 2.4・5 章、screen-design.md の「会費のタブだけ月の表」）。#38
-// 行がメンバー、列がその月の活動、右の列が会費。未払いの人は赤の「未払い」と、上の行の名前で分かる（F-3）。
+// 行がメンバー、列がその月の活動、名前のすぐ右が会費で、その後ろに活動の日（#133）。未払いの人は赤の「未払い」と、上の行の名前で分かる（F-3）。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiFailure, NETWORK_MESSAGE } from '../../api/client';
 import { getFeeMonth, recordPayment, updateFeeSettings, type FeeCell, type FeeMonth, type FeeRow } from '../../api/fees';
@@ -337,29 +337,26 @@ function FeeTable({ data, paying, busy, onStart, onChangeDate, onSave, onCancel 
       <thead>
         <tr>
           <th scope="col">名前</th>
+          {/* 会費の状態と「受け取る」は、名前のすぐ右（押し間違いを防ぐ。#133）。日付の列は後ろに増える */}
+          <th scope="col" className="fee-cell">{monthLabel}</th>
           {data.activities.map((a) => (
             <th key={a.id} scope="col" className={a.cancelled ? 'num gray' : 'num'} title={a.title}>
               {formatDay(a.heldOn).slice(0, 5)}
               {a.cancelled && <span className="sr-only">（中止）</span>}
             </th>
           ))}
-          <th scope="col">{monthLabel}</th>
         </tr>
       </thead>
       <tbody>
         {data.rows.map((row) => (
           <tr key={row.memberId} className={row.fee === 'UNPAID' ? 'unpaid' : undefined}>
             <th scope="row">
-              {row.name}
-              {row.memberStatus !== 'ACTIVE' && <span className="gray">（{STATUS_LABEL[row.memberStatus]}）</span>}
+              <span className="member-name">
+                {row.name}
+                {row.memberStatus !== 'ACTIVE' && <span className="gray">（{STATUS_LABEL[row.memberStatus]}）</span>}
+              </span>
             </th>
-            {row.cells.map((c, i) => (
-              <td key={data.activities[i]?.id ?? i} className={c === 'NONE' || c === 'CANCELLED' ? 'num gray' : c === 'ABSENT' ? 'num red' : 'num'}>
-                <span aria-hidden="true">{CELL_TEXT[c].mark}</span>
-                <span className="sr-only">{CELL_TEXT[c].label}</span>
-              </td>
-            ))}
-            <td>
+            <td className="fee-cell">
               {paying?.memberId === row.memberId && canPay(data, row.memberId) ? (
                 <PayForm
                   memberId={row.memberId}
@@ -376,6 +373,12 @@ function FeeTable({ data, paying, busy, onStart, onChangeDate, onSave, onCancel 
                 <FeeCellView row={row} busy={busy || paying !== null} onStart={onStart} />
               )}
             </td>
+            {row.cells.map((c, i) => (
+              <td key={data.activities[i]?.id ?? i} className={c === 'NONE' || c === 'CANCELLED' ? 'num gray' : c === 'ABSENT' ? 'num red' : 'num'}>
+                <span aria-hidden="true">{CELL_TEXT[c].mark}</span>
+                <span className="sr-only">{CELL_TEXT[c].label}</span>
+              </td>
+            ))}
           </tr>
         ))}
       </tbody>
