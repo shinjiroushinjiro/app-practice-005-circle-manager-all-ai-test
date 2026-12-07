@@ -17,7 +17,7 @@ test.beforeEach(async ({ request }) => {
   await resetDb(request);
 });
 
-test('最後の出席を一覧に出し、長く休んでいる在籍の人だけ黄にする', async ({ page, request }) => {
+test('最後の出席を一覧に出し、長く休んでいる在籍の人だけ「長く欠席」の札を付ける', async ({ page, request }) => {
   const away = await addMemberByApi(request, '架空 遠野', dayFromToday(-90));
   await addMemberByApi(request, '架空 近藤', dayFromToday(-90));
   await addActivityByApi(request, '架空の読書会（前）', dayFromToday(-40));

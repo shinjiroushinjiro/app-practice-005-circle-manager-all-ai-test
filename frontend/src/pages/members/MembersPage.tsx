@@ -224,7 +224,10 @@ export function MembersPage({ active }: { active: boolean }) {
             <input type="checkbox" checked={includeLeft} onChange={(e) => setIncludeLeft(e.target.checked)} /> 退会した人も見せる
           </label>
           <div className="note">
-            <span className="warn-cell">黄</span> = 在籍で {LONG_ABSENCE_DAYS} 日以上、出席していない人
+            <span className="warn-cell">長く欠席</span> = 在籍で {LONG_ABSENCE_DAYS} 日以上、出席していない人
+          </div>
+          <div className="note">
+            <span className="paused-key">黄色の行</span> = 休止中の人
           </div>
         </div>
         <MemberList
@@ -263,6 +266,11 @@ export function MembersPage({ active }: { active: boolean }) {
         ) : (
           <>
             <h2>{selection.mode === 'new' ? 'メンバーを追加' : selection.member.name}</h2>
+            {/* 書きかけの間は、入力欄の上に出し続ける（確認の窓の前に気づけるように。添削 A4） */}
+            {/* 場所は常に空けておき、出たり消えたりで下の欄がずれないようにする（レビューの指摘） */}
+            <div className={dirty ? 'dirty-note' : 'dirty-note off'} role="status">
+              {dirty && '保存していない変更があります'}
+            </div>
             <MemberForm
               form={form}
               errors={fieldErrors}
@@ -273,12 +281,11 @@ export function MembersPage({ active }: { active: boolean }) {
               }}
             />
             <div className="actions">
-              <button type="button" className="btn main" disabled={busy || !dirty} onClick={save}>
+              <button type="button" className={dirty ? 'btn warn' : 'btn main'} disabled={busy || !dirty} onClick={save}>
                 {selection.mode === 'new' ? '追加する' : '保存'}
               </button>
               {busy && <span className="gray">送っています…</span>}
               {done && !busy && <span className="ok" role="status">{done}</span>}
-              {dirty && !busy && <span className="yellow">保存していない変更があります</span>}
             </div>
             {selection.mode === 'edit' && <ParticipationBox key={selection.member.id} member={selection.member} refreshKey={refreshKey} />}
             {selection.mode === 'edit' && (
@@ -330,20 +337,21 @@ function MemberList({ members, today, listError, selectedId, onSelect, onRetry }
           <li key={m.id}>
             <button
               type="button"
-              className="row"
+              className={m.status === 'PAUSED' ? 'row paused' : 'row'}
               aria-current={m.id === selectedId}
               onClick={() => onSelect(m)}
             >
-              <span className={m.status === 'LEFT' ? 'gray' : ''}>{m.name}</span>
+              <span className={m.status === 'LEFT' ? 'gray' : ''}>
+                {m.name}
+                {/* 「長く欠席」は文字つきの札（橙の枠）。休止の行の黄色と、色の意味が重ならないようにする（添削 A6） */}
+                {isLongAbsent(m, today) && (
+                  <span className="warn-cell">
+                    長く欠席<span className="sr-only">（{LONG_ABSENCE_DAYS} 日以上、出席していません）</span>
+                  </span>
+                )}
+              </span>
               <span className={m.status === 'ACTIVE' ? '' : 'gray'}>{STATUS_LABEL[m.status]}</span>
-              {isLongAbsent(m, today) ? (
-                <span className="warn-cell">
-                  {formatDate(m.lastAttendedOn)}
-                  <span className="sr-only">（{LONG_ABSENCE_DAYS} 日以上、出席していません）</span>
-                </span>
-              ) : (
-                <span className="gray">{formatDate(m.lastAttendedOn)}</span>
-              )}
+              <span className="gray">{formatDate(m.lastAttendedOn)}</span>
             </button>
           </li>
         ))}

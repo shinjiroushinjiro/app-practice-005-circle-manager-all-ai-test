@@ -4,6 +4,7 @@
   --red-bg: #fdecea;
   --yellow: #8a6d00;
   --yellow-bg: #fff6d6;
+  --orange: #b34700;
   --blue: #1565c0;
   --blue-bg: #e3f0fc;
   --gray: #6b6b6b;
@@ -109,8 +110,18 @@ table { border-collapse: collapse; width: 100%; }
 th, td { border-bottom: 1px solid var(--line); padding: 5px 8px; text-align: left; font-size: 14px; }
 th { background: #f6f6f6; font-weight: normal; color: #555; }
 
-/* 参加状況と最後の出席（#32）。黄 = 在籍で長く出席していない（D-21）。色だけでなく文でも伝える */
-.warn-cell { background: var(--yellow-bg); color: var(--yellow); padding: 0 4px; border-radius: 3px; }
+/* 参加状況と最後の出席（#32）。「長く欠席」= 在籍で長く出席していない（D-21）。橙の枠の札で、文字でも伝える（黄色は休止の行） */
+.warn-cell { background: #fff; color: var(--orange); border: 1px solid var(--orange); font-size: 12px; margin-left: 6px; padding: 0 5px; border-radius: 3px; white-space: nowrap; }
+.row.paused { background: var(--yellow-bg); }
+.row.paused:hover, .row.paused[aria-current='true'] { background: #ffefb3; }
+.paused-key { background: var(--yellow-bg); padding: 0 4px; border-radius: 3px; }
+/* 未保存（添削 A4）。橙 = 書きかけ。赤は「退会・消す」の色なので使わない */
+.dirty-note { background: #fff1e0; color: var(--orange); border: 1px solid var(--orange); padding: 4px 8px; margin: 6px 0; border-radius: 3px; font-weight: bold; }
+.dirty-note.off { visibility: hidden; }
+.dirty-note::before { content: '\200b'; } /* 文が空でも、1 行の高さを保つ */
+.btn.warn { background: var(--orange); border-color: var(--orange); color: #fff; font-weight: bold; }
+/* 日付の入力欄: 広く大きくし、二段に折り返さない（添削 A2）。標準のカレンダーの窓の大きさは変えられない */
+input[type='date'] { width: 12em; min-width: 12em; font-size: 16px; padding: 6px 8px; white-space: nowrap; }
 .warn-line { background: var(--yellow-bg); color: var(--yellow); padding: 4px 8px; border-radius: 3px; }
 .year-switch { display: flex; gap: 10px; align-items: center; margin: 8px 0 4px; }
 table.participation th, table.participation td { text-align: center; padding: 6px 4px; font-size: 16px; }

@@ -88,9 +88,14 @@ test('2 つのタブで同じ人を直すと、後の方を断り、入力は残
 test('在籍 ⇔ 休止は行き来でき、退会は確認のうえで戻せない', async ({ page }) => {
   await addMember(page, '架空 四郎');
   await page.getByRole('button', { name: '休止にする' }).click();
-  await expect(list(page).getByRole('button', { name: /架空 四郎\s*休止/ })).toBeVisible();
+  const row = list(page).getByRole('button', { name: /架空 四郎\s*休止/ });
+  await expect(row).toBeVisible();
+  await expect(row).toHaveClass(/paused/); // 休止の行は黄色（添削 A6）
+  await page.screenshot({ path: 'test-results/members-paused.png', fullPage: true });
   await page.getByRole('button', { name: '在籍に戻す' }).click();
-  await expect(list(page).getByRole('button', { name: /架空 四郎\s*在籍/ })).toBeVisible();
+  const back = list(page).getByRole('button', { name: /架空 四郎\s*在籍/ });
+  await expect(back).toBeVisible();
+  await expect(back).not.toHaveClass(/paused/);
 
   // 確認で「キャンセル」なら変わらない
   page.once('dialog', (d) => void d.dismiss());
@@ -142,6 +147,7 @@ test('通信が切れたら、保存できたように見せず、入力を残�
   await expect(page.getByRole('alert')).toContainText(NETWORK);
   await expect(page.getByLabel(/^メモ/)).toHaveValue('通信切れの時に書いたメモ');
   await expect(page.getByText('保存していない変更があります')).toBeVisible();
+  await expect(page.getByRole('button', { name: '保存' })).toHaveClass(/warn/); // 書きかけの間、保存ボタンは橙（添削 A4）
   await page.screenshot({ path: 'test-results/members-network.png', fullPage: true });
 });
 
