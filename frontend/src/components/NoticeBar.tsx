@@ -21,6 +21,8 @@ export function NoticeBar({ tab, onOpenFees, onOpenActivity, onOpenVenue }: Prop
   const [items, setItems] = useState<Notice[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false); // 「一覧」のカードを開いているか
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const barRef = useRef<HTMLElement>(null);
   const seq = useRef(0);
 
   // 最後に始めた読み込みの結果だけを入れる（保存が続いても、古い数で上書きしない）
@@ -71,7 +73,7 @@ export function NoticeBar({ tab, onOpenFees, onOpenActivity, onOpenVenue }: Prop
       const id = n.activityId;
       return [
         {
-          key: n.kind,
+          key: `${n.kind}-${id}`,
           go: () => onOpenVenue(id),
           text: (
             <>
@@ -100,31 +102,59 @@ export function NoticeBar({ tab, onOpenFees, onOpenActivity, onOpenVenue }: Prop
     }
     return [];
   });
+  // 別のタブへ移った時・知らせが 1 つも無くなった時は、カードを閉じる（開いたまま残って、後で勝手に開かないように）
+  const [seenTab, setSeenTab] = useState(tab);
+  if (tab !== seenTab) {
+    setSeenTab(tab);
+    setOpen(false);
+  }
+  if (open && items !== null && rows.length === 0) setOpen(false);
   const listOpen = open && rows.length > 0;
 
+  /** カードを閉じる。キーボードの人の位置が失われないように、「一覧」のボタンへ戻す */
+  function closeList() {
+    setOpen(false);
+    toggleRef.current?.focus();
+  }
+
+  // Esc で閉じる（ブラウザーの外の仕組みへの登録なので、効果の中で行う）。フォーカスが帯の外（入力欄など）にある時は、奪わない
+  useEffect(() => {
+    if (!listOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const active = document.activeElement;
+      setOpen(false);
+      if (!active || active === document.body || barRef.current?.contains(active)) toggleRef.current?.focus();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [listOpen]);
+
   return (
-    <section
-      className="notice-bar"
-      aria-label="気をつけること"
-      onKeyDown={(e) => {
-        if (e.key === 'Escape' && listOpen) setOpen(false);
-      }}
-    >
+    <section className="notice-bar" aria-label="気をつけること" ref={barRef}>
       <strong>気をつけること:</strong>
       {items === null && !error && <span className="gray">読み込み中…</span>}
       {items?.length === 0 && <span className="gray">今はありません</span>}
       {rows.map((r) => (
-        <button key={r.key} type="button" className="notice" onClick={r.go}>
+        <button
+          key={r.key}
+          type="button"
+          className="notice"
+          onClick={() => {
+            setOpen(false); // 帯の知らせを押して移る時も、カードは閉じる
+            r.go();
+          }}
+        >
           {r.text}
         </button>
       ))}
       {rows.length > 0 && (
-        <button type="button" className="btn notice-toggle" aria-expanded={listOpen} aria-controls="notice-list" onClick={() => setOpen((o) => !o)}>
+        <button ref={toggleRef} type="button" className="btn notice-toggle" aria-expanded={listOpen} aria-controls="notice-list" onClick={() => setOpen((o) => !o)}>
           {listOpen ? '一覧を閉じる ▲' : `一覧（${rows.length} 件）▼`}
         </button>
       )}
       {listOpen && (
-        <div id="notice-list" className="notice-list" role="region" aria-label="気をつけることの一覧">
+        <section id="notice-list" className="notice-list" aria-label="気をつけることの一覧">
           <ul>
             {rows.map((r) => (
               <li key={r.key}>
@@ -132,7 +162,7 @@ export function NoticeBar({ tab, onOpenFees, onOpenActivity, onOpenVenue }: Prop
                   type="button"
                   className="notice-row"
                   onClick={() => {
-                    setOpen(false);
+                    closeList();
                     r.go();
                   }}
                 >
@@ -141,7 +171,7 @@ export function NoticeBar({ tab, onOpenFees, onOpenActivity, onOpenVenue }: Prop
               </li>
             ))}
           </ul>
-        </div>
+        </section>
       )}
       {error && (
         <>

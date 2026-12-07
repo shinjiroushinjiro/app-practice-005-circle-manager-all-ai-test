@@ -5,8 +5,8 @@ const BY_NAME: Record<string, number> = { 小会議室: 0, '第 1 会議室': 1,
 
 /** 部屋の名前から色を決める。知らない名前でも、同じ名前は同じ色になる */
 export function roomColor(name: string): string {
-  const known = BY_NAME[name];
-  if (known !== undefined) return PALETTE[known] ?? '#555';
+  // 'constructor' などの名前が、物の持つ元からの項目に当たらないように、自分の項目だけを見る
+  if (Object.hasOwn(BY_NAME, name)) return PALETTE[BY_NAME[name] ?? 0] ?? '#555';
   let sum = 0;
   for (const ch of name) sum += ch.codePointAt(0) ?? 0;
   return PALETTE[sum % PALETTE.length] ?? '#555';

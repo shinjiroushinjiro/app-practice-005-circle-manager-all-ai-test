@@ -72,6 +72,13 @@ test('「一覧」を押すとカードが開き、知らせが縦に並ぶ。�
   // Esc で閉じる
   await page.keyboard.press('Escape');
   await expect(card).toHaveCount(0);
+  await expect(toggle).toBeFocused(); // キーボードの位置が、ページの先頭へ飛ばない
+
+  // 開いたまま別のタブへ移っても、カードは残らない
+  await toggle.click();
+  await expect(card).toBeVisible();
+  await page.getByRole('tab', { name: 'メンバー' }).click();
+  await expect(card).toHaveCount(0);
 
   // もう一度開き、行を押すと、帯と同じ所へ移って閉じる
   await toggle.click();

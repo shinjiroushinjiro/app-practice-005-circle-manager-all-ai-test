@@ -139,6 +139,8 @@ table.participation caption { text-align: left; caption-side: bottom; }
 .room-tag { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .room-dot { display: inline-block; width: 12px; height: 12px; border-radius: 3px; flex: none; }
 .room-picked { margin-top: 4px; font-size: 14px; }
+.dt-name .room-tag { white-space: normal; align-items: flex-start; } /* 長い部屋名は、表の名前の欄で折り返す */
+.dt-name .room-dot { margin-top: 2px; }
 .notice-toggle { margin-left: auto; }
 .notice-list { flex-basis: 100%; border: 1px solid var(--line); border-radius: 6px; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); padding: 6px; }
 .notice-list ul { list-style: none; margin: 0; padding: 0; }
