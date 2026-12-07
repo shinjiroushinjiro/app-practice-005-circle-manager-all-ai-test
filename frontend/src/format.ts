@@ -35,6 +35,13 @@ export function formatDay(value: string): string {
   return `${String(m).padStart(2, '0')}/${String(d).padStart(2, '0')}(${weekday})`;
 }
 
+// 「2026-12-09」の n 日後（マイナスなら前）。日付が空・正しくなければそのまま返す
+export function shiftDay(value: string, n: number): string {
+  if (!isRealDate(value)) return value;
+  const [y, m, d] = value.split('-').map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+
 // 「2026-12-09」から「2026-12」（月）を取り出す
 export const monthOf = (date: string): string => date.slice(0, 7);
 

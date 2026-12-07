@@ -2,7 +2,7 @@
 // 自分たちの有効な予約・他団体の予約・利用不可日を、色と文字の両方で区別して出す。何も無い所が空き。
 // 日付が変わるたびに API から取り直し、遅れて届いた古い結果は捨てる。取れなかった時・取り直している間は、
 // 別の日の表や空きを見せない（D-52）。時間が重なる予約は別の段に分けて、どれも押せるようにする。
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { hhmm } from '../../api/activities';
 import { ApiFailure, NETWORK_MESSAGE } from '../../api/client';
 import {
@@ -12,8 +12,21 @@ import {
   type OtherReservation,
   type Reservation,
 } from '../../api/reservations';
-import { formatDay } from '../../format';
-import { TABLE_END_HOUR, TABLE_START_HOUR, assignLanes, place, ticks } from './dayLayout';
+import { formatDay, shiftDay, todayInTokyo } from '../../format';
+import {
+  STEP,
+  TABLE_END_HOUR,
+  TABLE_START_HOUR,
+  assignLanes,
+  cellAt,
+  firstConflict,
+  place,
+  rangeOf,
+  ticks,
+  toHHMM,
+  toMinutes,
+  type Busy,
+} from './dayLayout';
 import { STATUS_LABEL } from './reservation';
 
 export type DayPick =
@@ -30,14 +43,34 @@ type Props = {
   onPick: (pick: DayPick) => void;
   /** いま右で入れている時間の印（その日・その部屋の所に点線で出す）。なければ null */
   marker: { roomId: number; start: string; end: string } | null;
+  /** 表をなぞって時間を選べるか（予約や記録を入れている最中だけ）。選べない時は、その理由を文で出す */
+  selectable: boolean;
+  /** いま直している予約の id（自分自身とは重ならないことにする）。なければ null */
+  ignoreOwnId: number | null;
+  /** なぞって決めた（部屋・開始・終了）。右の入力欄に入れる */
+  onSelect: (roomId: number, start: string, end: string) => void;
 };
 
 const range = (start: string, end: string): string => `${hhmm(start)}〜${hhmm(end)}`;
+const minRange = (a: number, b: number): string => `${toHHMM(a)}〜${toHHMM(b)}`;
+const DAY_START = TABLE_START_HOUR * 60;
+const DAY_END = TABLE_END_HOUR * 60;
+const overlapText = (b: Busy): string => `${b.label} と重なるので、ここまでです`;
+
+type RoomRow = DayAvailability['rooms'][number];
+/** なぞっている最中（マウス・指）。anchor は最初のます、cur は今のます（どちらも開始の分） */
+type Drag = { roomId: number; anchor: number; cur: number };
+/** キーボードの選びかた。anchor が null の間は、開始を決める前 */
+type Keys = { roomId: number; cur: number; anchor: number | null };
 
 const LANE_HEIGHT = 22; // 1 段の高さ（px）
 const MIN_TRACK = 44;
 
-export function DayTable({ date, onDateChange, reloadKey, onPick, marker }: Props) {
+export function DayTable({ date, onDateChange, reloadKey, onPick, marker, selectable, ignoreOwnId, onSelect }: Props) {
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const [keys, setKeys] = useState<Keys | null>(null);
+  const [blocked, setBlocked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<DayAvailability | null>(null);
   // 失敗は「どの日の失敗か」と一緒に持つ（別の日に、前の日の失敗を出さない）
   const [failure, setFailure] = useState<{ date: string; message: string } | null>(null);
@@ -76,12 +109,126 @@ export function DayTable({ date, onDateChange, reloadKey, onPick, marker }: Prop
   }
   const marks = ticks();
 
+  // ---- 表をなぞって時間を選ぶ（A5）。すでに入っている時間と重なる所へは広げない ----
+  const busyOf = (row: RoomRow): Busy[] => [
+    ...row.closed.map((c) => ({ start: DAY_START, end: DAY_END, label: `利用不可${c.reason ? `（${c.reason}）` : ''}` })),
+    ...row.own
+      .filter((r) => r.id !== ignoreOwnId)
+      .map((r) => ({ start: toMinutes(r.startTime), end: toMinutes(r.endTime), label: `${STATUS_LABEL[r.status]} ${r.activityTitle} ${range(r.startTime, r.endTime)}` })),
+    ...row.other.map((o) => ({ start: toMinutes(o.startTime), end: toMinutes(o.endTime), label: `他団体 ${range(o.startTime, o.endTime)}` })),
+  ];
+
+  function finish(row: RoomRow, a: number, b: number) {
+    const r = rangeOf(a, b);
+    setBlocked(null); // 決めたら、途中の「重なる」の知らせは消す
+    onSelect(row.room.id, toHHMM(r.start), toHHMM(r.end));
+    setPicked(`${row.room.name} ${minRange(r.start, r.end)} を、右の入力欄に入れました。`);
+  }
+
+  function pointerDown(e: PointerEvent<HTMLDivElement>, row: RoomRow) {
+    if (!selectable || e.button !== 0 || (e.target as HTMLElement).closest('.dt-item')) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    const cell = cellAt((e.clientX - box.left) / box.width);
+    const hit = firstConflict(busyOf(row), cell, cell + STEP);
+    setPicked(null);
+    if (hit) {
+      setBlocked(`${hit.label} と重なるので、ここは選べません`);
+      return;
+    }
+    setBlocked(null);
+    setKeys(null);
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDrag({ roomId: row.room.id, anchor: cell, cur: cell });
+  }
+
+  function pointerMove(e: PointerEvent<HTMLDivElement>, row: RoomRow) {
+    if (!drag || drag.roomId !== row.room.id) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    const cell = cellAt((e.clientX - box.left) / box.width);
+    if (cell === drag.cur) return;
+    const r = rangeOf(drag.anchor, cell);
+    const hit = firstConflict(busyOf(row), r.start, r.end);
+    if (hit) {
+      setBlocked(overlapText(hit)); // 重なる所へは広げない。ここまで
+      return;
+    }
+    setBlocked(null);
+    setDrag({ ...drag, cur: cell });
+  }
+
+  function pointerUp(row: RoomRow) {
+    if (drag && drag.roomId === row.room.id) finish(row, drag.anchor, drag.cur);
+    setDrag(null);
+  }
+
+  function keyDown(e: KeyboardEvent<HTMLDivElement>, row: RoomRow) {
+    if (!selectable || !keys || keys.roomId !== row.room.id) return;
+    const move = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+    if (move !== 0) {
+      e.preventDefault();
+      setPicked(null);
+      const cur = Math.min(DAY_END - STEP, Math.max(DAY_START, keys.cur + move * (e.shiftKey ? 60 : STEP)));
+      if (keys.anchor !== null) {
+        const r = rangeOf(keys.anchor, cur);
+        const hit = firstConflict(busyOf(row), r.start, r.end);
+        if (hit) {
+          setBlocked(overlapText(hit));
+          return;
+        }
+      }
+      setBlocked(null);
+      setKeys({ ...keys, cur });
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (keys.anchor === null) {
+        const hit = firstConflict(busyOf(row), keys.cur, keys.cur + STEP);
+        if (hit) setBlocked(`${hit.label} と重なるので、ここは選べません`);
+        else {
+          setBlocked(null);
+          setKeys({ ...keys, anchor: keys.cur });
+        }
+      } else {
+        finish(row, keys.anchor, keys.cur);
+        setKeys({ ...keys, anchor: null });
+      }
+    } else if (e.key === 'Escape' && keys.anchor !== null) {
+      e.preventDefault();
+      setBlocked(null);
+      setKeys({ ...keys, anchor: null });
+    }
+  }
+
+  /** いまなぞっている範囲（マウス・指、またはキーボード）。表に帯で出す */
+  const live = drag
+    ? { roomId: drag.roomId, ...rangeOf(drag.anchor, drag.cur), cursorOnly: false }
+    : keys
+      ? { roomId: keys.roomId, ...rangeOf(keys.anchor ?? keys.cur, keys.cur), cursorOnly: keys.anchor === null }
+      : null;
+  const guide = !selectable
+    ? '予約や他団体の予約を追加する（または開く）と、この表の空いている所をなぞって、時間を選べます。'
+    : blocked ??
+      picked ??
+      (live
+        ? live.cursorOnly
+          ? `${toHHMM(live.start)} にいます。Enter で開始にします（← → で動かす。Shift を押すと 1 時間ずつ）。`
+          : `${minRange(live.start, live.end)} を選んでいます。${keys && keys.anchor !== null ? 'Enter で決めます（Esc でやめる）。' : '離すと決まります。'}`
+        : '空いている所をなぞると、右の入力欄に時間が入ります（15 分ごと）。キーボードでは、部屋の行に移って ← → と Enter を使います。');
+
   return (
     <section className="box day-table" aria-labelledby="day-title" data-testid="day-table">
       <h3 id="day-title">その日の空き</h3>
       <div className="day-head">
         <label htmlFor="day-date">日付</label>{' '}
-        <input id="day-date" type="date" value={date} onChange={(e) => onDateChange(e.target.value)} />
+        <button type="button" className="btn" aria-label="前の日" disabled={!date} onClick={() => onDateChange(shiftDay(date, -1))}>
+          ◀ 前の日
+        </button>{' '}
+        <input id="day-date" type="date" value={date} onChange={(e) => onDateChange(e.target.value)} />{' '}
+        <button type="button" className="btn" aria-label="次の日" disabled={!date} onClick={() => onDateChange(shiftDay(date, 1))}>
+          次の日 ▶
+        </button>{' '}
+        <button type="button" className="btn" onClick={() => onDateChange(todayInTokyo())}>
+          今日
+        </button>
         {date && <span className="gray">　{formatDay(date)}</span>}
       </div>
       {!date && <p className="gray">日付を入れると、その日の空きが出ます。</p>}
@@ -125,7 +272,27 @@ export function DayTable({ date, onDateChange, reloadKey, onPick, marker }: Prop
                     {row.room.name}
                     <small>{row.room.capacity} 名</small>
                   </div>
-                  <div className="dt-track" style={{ height: trackHeight }}>
+                  <div
+                    className={selectable ? 'dt-track selectable' : 'dt-track'}
+                    style={{ height: trackHeight }}
+                    {...(selectable
+                      ? {
+                          tabIndex: 0,
+                          role: 'group',
+                          'aria-label': `${row.room.name}の時間を選ぶ。← → で動かし、Enter で決めます`,
+                          onPointerDown: (e: PointerEvent<HTMLDivElement>) => pointerDown(e, row),
+                          onPointerMove: (e: PointerEvent<HTMLDivElement>) => pointerMove(e, row),
+                          onPointerUp: () => pointerUp(row),
+                          onPointerCancel: () => setDrag(null),
+                          onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => keyDown(e, row),
+                          onFocus: () => setKeys((k) => (k && k.roomId === row.room.id ? k : { roomId: row.room.id, cur: DAY_START, anchor: null })),
+                          onBlur: () => {
+                            setKeys(null);
+                            setBlocked(null);
+                          },
+                        }
+                      : {})}
+                  >
                     {marks.map((t) => (
                       <span key={t.hour} className="dt-line" style={{ left: `${t.left}%` }} aria-hidden="true" />
                     ))}
@@ -177,6 +344,19 @@ export function DayTable({ date, onDateChange, reloadKey, onPick, marker }: Prop
                         </button>
                       );
                     })}
+                    {live && live.roomId === row.room.id && (
+                      <span
+                        className={blocked ? 'dt-pick bad' : 'dt-pick'}
+                        style={{
+                          left: `${place(toHHMM(live.start), toHHMM(live.end)).box?.left ?? 0}%`,
+                          width: `${place(toHHMM(live.start), toHHMM(live.end)).box?.width ?? 0}%`,
+                        }}
+                        data-testid="day-pick"
+                        aria-hidden="true"
+                      >
+                        {live.cursorOnly ? '' : minRange(live.start, live.end)}
+                      </span>
+                    )}
                     {mark?.box && (
                       <span
                         className="dt-mark"
@@ -190,6 +370,9 @@ export function DayTable({ date, onDateChange, reloadKey, onPick, marker }: Prop
               );
             })}
           </ul>
+          <p className={blocked ? 'dt-guide bad' : 'dt-guide'} role="status" aria-live="polite" data-testid="day-guide">
+            {guide}
+          </p>
           <p className="dt-legend">
             <span className="dt-key dt-own dt-CONFIRMED">確定</span>
             <span className="dt-key dt-own dt-PENDING">申請中</span>
