@@ -150,16 +150,23 @@ table.participation caption { text-align: left; caption-side: bottom; }
 .dt-grid { font-size: 12px; list-style: none; margin: 0; padding: 0; }
 .dt-row { display: flex; align-items: stretch; border-bottom: 1px solid var(--line); }
 .dt-name { width: 7.5em; flex: none; padding: 4px 6px 4px 0; font-size: 13px; }
-.dt-name small { display: block; color: var(--gray); font-size: 11px; }
+.dt-name small { display: block; color: var(--gray); font-size: 12px; }
+.dt-track.selectable { cursor: crosshair; touch-action: pan-y; user-select: none; border-radius: 3px; }
+.dt-track.selectable:hover { background: #f4f8ff; }
+.dt-track.selectable:focus-visible { outline: 3px solid var(--blue); outline-offset: 1px; }
+.dt-pick { position: absolute; top: 0; bottom: 0; box-sizing: border-box; min-width: 4px; background: rgba(0, 90, 200, 0.28); border: 2px solid var(--blue); border-radius: 3px; font-size: 12px; line-height: 18px; color: #002a66; text-align: center; overflow: hidden; white-space: nowrap; pointer-events: none; }
+.dt-pick.bad { background: rgba(179, 38, 30, 0.22); border-color: #b3261e; color: #8c1d18; }
+.dt-guide { margin: 8px 0 0; font-size: 13px; color: #333; min-height: 1.4em; }
+.dt-guide.bad { color: #8c1d18; font-weight: bold; }
 .dt-track { position: relative; flex: 1; height: 44px; }
 .dt-axis .dt-track { height: 16px; }
 .dt-axis { border-bottom: 0; }
-.dt-tick { position: absolute; top: 0; transform: translateX(-50%); color: var(--gray); font-size: 11px; }
+.dt-tick { position: absolute; top: 0; transform: translateX(-50%); color: var(--gray); font-size: 12px; }
 .dt-line { position: absolute; top: 0; bottom: 0; width: 1px; background: #eee; }
-.dt-item { position: absolute; box-sizing: border-box; height: 20px; padding: 0 3px; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; font-size: 11px; line-height: 18px; border-radius: 3px; color: #222; }
-.dt-CONFIRMED { background: var(--blue-bg); border: 2px solid var(--blue); }
+.dt-item { position: absolute; box-sizing: border-box; height: 20px; padding: 0 3px; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; font-size: 12px; line-height: 18px; border-radius: 3px; color: #222; }
+.dt-CONFIRMED { background: #cfe0ff; border: 2px solid var(--blue); }
 .dt-PENDING { background: var(--yellow-bg); border: 2px dashed var(--yellow); }
-.dt-other { background: #eee; border: 1px solid #888; color: #333; }
+.dt-other { background: repeating-linear-gradient(45deg, #e6e6e6, #e6e6e6 5px, #f6f6f6 5px, #f6f6f6 10px); border: 2px solid #666; color: #222; }
 .dt-closed { top: 0; height: 100%; background: repeating-linear-gradient(135deg, #fbe3e0, #fbe3e0 6px, #fff 6px, #fff 12px); border: 1px solid #b3261e; color: #8c1d18; }
 .dt-mark { position: absolute; top: 0; bottom: 0; border: 2px dotted #333; box-sizing: border-box; pointer-events: none; }
 .dt-legend { font-size: 12px; color: var(--gray); margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

@@ -1,5 +1,5 @@
 // 会場タブの右: 他団体の予約の記録（R-3、D-43）。空きを確かめるための記録で、活動・状態・料金は無い。直す・消すができる。#72
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { hhmm } from '../../api/activities';
 import { ApiFailure, NETWORK_MESSAGE } from '../../api/client';
 import {
@@ -15,7 +15,12 @@ import { emptyForm, sameForm, validateReservation, type ReservationErrors, type 
 
 export const LABEL_MAX = 30;
 
+/** 表をなぞって決めた時間。nonce が変わるたびに、入力欄へ入れ直す（A5） */
+export type OtherFill = { roomId: number; reservedOn: string; startTime: string; endTime: string; nonce: number };
+
 type Props = {
+  /** 表をなぞって決めた時間（開いた時点の物は入れない。開いた後に増えた時だけ入れる） */
+  fill: OtherFill | null;
   rooms: Room[];
   /** 直す・消す対象。新しく記録する時は null */
   item: OtherReservation | null;
@@ -35,13 +40,22 @@ const startOf = (item: OtherReservation | null): FormWithLabel =>
       }
     : { form: emptyForm(), label: '' };
 
-export function OtherPanel({ rooms, item, onChanged, onDirtyChange }: Props) {
+export function OtherPanel({ fill, rooms, item, onChanged, onDirtyChange }: Props) {
   const [base] = useState(() => startOf(item));
+  const seenFill = useRef(fill?.nonce ?? 0);
   const [form, setForm] = useState(base.form);
   const [label, setLabel] = useState(base.label);
   const [errors, setErrors] = useState<ReservationErrors & { label?: string }>({});
   const [bar, setBar] = useState<{ message: string; reload: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!fill || fill.nonce === seenFill.current) return;
+    seenFill.current = fill.nonce;
+    setErrors({}); // 古い入力の間違いの文を残さない
+    setBar(null);
+    setForm((f) => ({ ...f, roomId: String(fill.roomId), reservedOn: fill.reservedOn, startTime: fill.startTime, endTime: fill.endTime }));
+  }, [fill]);
 
   const dirty = !sameForm(form, base.form) || label !== base.label;
   useEffect(() => {

@@ -24,7 +24,7 @@ import { FailureBar } from '../../components/FailureBar';
 import { formatDay, formatMonth, formatYen, monthOf, shiftMonth, todayInTokyo } from '../../format';
 import { ClosedPanel } from './ClosedPanel';
 import { DayTable, type DayPick } from './DayTable';
-import { OtherPanel } from './OtherPanel';
+import { OtherPanel, type OtherFill } from './OtherPanel';
 import { ReservationForm } from './ReservationForm';
 import { ReservationList } from './ReservationList';
 import { useReservationCheck } from './useReservationCheck';
@@ -92,6 +92,8 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
   const [busy, setBusy] = useState(false);
   const [reloadCount, setReloadCount] = useState(0);
   const [tableDate, setTableDate] = useState(() => todayInTokyo());
+  // 表をなぞって決めた時間（他団体の予約の入力欄へ渡す。nonce が増えるたびに入れ直す）
+  const [otherFill, setOtherFill] = useState<OtherFill | null>(null);
 
   const listSeq = useRef(0);
   const monthRef = useRef(month);
@@ -397,6 +399,16 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
       ? { roomId: Number(form.roomId), start: form.startTime, end: form.endTime }
       : null;
 
+  /** 表をなぞって時間を決めた（A5）: いま開いている入力欄に、部屋・日付・開始・終了を入れる。保存はボタン */
+  function pickRange(roomId: number, start: string, end: string) {
+    if (selection.mode === 'other') {
+      setOtherFill((f) => ({ roomId, reservedOn: tableDate, startTime: start, endTime: end, nonce: (f?.nonce ?? 0) + 1 }));
+      return;
+    }
+    setForm((f) => ({ ...f, roomId: String(roomId), reservedOn: tableDate, startTime: start, endTime: end }));
+    setDone(null);
+  }
+
   /** 表の予約を押した: 左の一覧のその行を開く（D-51）。書きかけがあれば、確かめる */
   function pickFromTable(p: DayPick) {
     if (!okToLeave()) return;
@@ -470,6 +482,7 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
             key={`other-${selection.item?.id ?? 'new'}-${selection.item?.version ?? 0}`}
             rooms={rooms}
             item={selection.item}
+            fill={otherFill}
             onDirtyChange={onPanelDirty}
             onChanged={(saved) => panelChanged(saved ? { kind: 'other', item: saved } : null)}
           />
@@ -575,7 +588,16 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
             )}
           </>
         )}
-        <DayTable date={tableDate} onDateChange={setTableDate} reloadKey={reloadCount} onPick={pickFromTable} marker={marker} />
+        <DayTable
+          date={tableDate}
+          onDateChange={setTableDate}
+          reloadKey={reloadCount}
+          onPick={pickFromTable}
+          marker={marker}
+          selectable={selection.mode === 'other' || (selection.mode === 'new' || selection.mode === 'edit' ? editable : false)}
+          ignoreOwnId={current?.id ?? null}
+          onSelect={pickRange}
+        />
       </section>
     </div>
   );

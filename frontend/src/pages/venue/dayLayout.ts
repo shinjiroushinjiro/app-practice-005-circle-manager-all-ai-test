@@ -51,6 +51,31 @@ export function assignLanes(items: { start: string; end: string }[]): number[] {
   return lanes;
 }
 
+// ---- 表の上をなぞって時間を選ぶ（A5）。15 分ごとの「ます」で考える ----
+export const STEP = 15;
+const CELLS = SPAN / STEP;
+
+/** すでに入っている時間（分）。label は重なりを知らせる文に使う */
+export type Busy = { start: number; end: number; label: string };
+
+export const toHHMM = (m: number): string => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+
+/** 表の左端からの位置（0〜1）を、そこにあるますの開始（分）にする。範囲の外は端のますにする */
+export function cellAt(fraction: number): number {
+  const i = Math.min(CELLS - 1, Math.max(0, Math.floor(fraction * CELLS)));
+  return START + i * STEP;
+}
+
+/** 選んだ 2 つのます（開始の分）から、時間の範囲を作る。どちらが先でもよい */
+export function rangeOf(a: number, b: number): { start: number; end: number } {
+  return { start: Math.min(a, b), end: Math.max(a, b) + STEP };
+}
+
+/** 範囲に重なる、すでに入っている時間。接するだけ（終了 = 次の開始）は重なりではない */
+export function firstConflict(busy: Busy[], start: number, end: number): Busy | undefined {
+  return busy.find((b) => b.start < end && start < b.end);
+}
+
 /** 目盛り（1 時間ごと）。left は % */
 export const ticks = (): { hour: number; left: number }[] =>
   Array.from({ length: TABLE_END_HOUR - TABLE_START_HOUR + 1 }, (_, i) => ({

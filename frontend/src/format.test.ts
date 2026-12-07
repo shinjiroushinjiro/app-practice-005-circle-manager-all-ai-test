@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatDay, formatMonth, formatYen, isRealDate, monthOf, shiftMonth, todayInTokyo } from './format';
+import { formatDate, formatDay, formatMonth, formatYen, isRealDate, monthOf, shiftDay, shiftMonth, todayInTokyo } from './format';
+
+describe('shiftDay', () => {
+  it('月・年をまたぐ。うるう日も正しい', () => {
+    expect(shiftDay('2026-12-31', 1)).toBe('2027-01-01');
+    expect(shiftDay('2027-01-01', -1)).toBe('2026-12-31');
+    expect(shiftDay('2028-02-28', 1)).toBe('2028-02-29');
+  });
+  it('日付が空・正しくなければ、そのまま返す', () => {
+    expect(shiftDay('', 1)).toBe('');
+    expect(shiftDay('2026-02-30', 1)).toBe('2026-02-30');
+  });
+});
 
 describe('todayInTokyo', () => {
   it('日本の日付で決める（UTC では前の日でも、日本ではもう次の日）', () => {

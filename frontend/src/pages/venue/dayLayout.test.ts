@@ -1,5 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import { assignLanes, place, ticks } from './dayLayout';
+import { assignLanes, cellAt, firstConflict, place, rangeOf, ticks, toHHMM } from './dayLayout';
+
+describe('なぞって選ぶ（A5）', () => {
+  it('表の位置を、15 分のますにする。端は外に出ない', () => {
+    expect(toHHMM(cellAt(0))).toBe('08:00');
+    expect(toHHMM(cellAt(0.999))).toBe('21:45'); // 最後のます（21:45〜22:00）
+    expect(toHHMM(cellAt(1.5))).toBe('21:45');
+    expect(toHHMM(cellAt(-0.2))).toBe('08:00');
+    expect(toHHMM(cellAt(120 / 840 + 0.001))).toBe('10:00');
+  });
+
+  it('範囲は、どちらから引いても同じ。終わりのますの分だけ延びる', () => {
+    const a = rangeOf(10 * 60, 11 * 60);
+    expect(rangeOf(11 * 60, 10 * 60)).toEqual(a);
+    expect(toHHMM(a.start)).toBe('10:00');
+    expect(toHHMM(a.end)).toBe('11:15');
+    expect(rangeOf(600, 600)).toEqual({ start: 600, end: 615 }); // 1 回押しただけ = 15 分
+  });
+
+  it('重なりは見つけるが、接するだけなら重なりではない', () => {
+    const busy = [{ start: 10 * 60, end: 12 * 60, label: '他団体 10:00〜12:00' }];
+    expect(firstConflict(busy, 11 * 60, 13 * 60)?.label).toBe('他団体 10:00〜12:00');
+    expect(firstConflict(busy, 9 * 60, 10 * 60)).toBeUndefined(); // 終了 = 開始
+    expect(firstConflict(busy, 12 * 60, 13 * 60)).toBeUndefined();
+    expect(firstConflict(busy, 9 * 60, 10 * 60 + 15)).toBeDefined();
+  });
+});
 
 describe('place（空きの表の位置）', () => {
   it('範囲の中は、位置と幅（%）になる', () => {
