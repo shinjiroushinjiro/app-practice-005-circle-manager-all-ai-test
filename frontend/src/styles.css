@@ -53,8 +53,8 @@ tr.absent-row { background: var(--red-bg); }
 .bar { padding: 8px 12px; margin-bottom: 10px; font-size: 14px; }
 .bar.err { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
 .ok { color: #2f5f2f; font-size: 14px; margin-left: 8px; }
-.box { border: 1px solid var(--line); border-radius: 4px; padding: 8px 10px; margin-top: 14px; }
-.box h3 { font-size: 14px; margin: 0 0 6px; }
+.box { border: 1px solid var(--line); border-radius: 4px; padding: 10px 12px; margin-top: 18px; }
+.box h3 { font-size: 14px; margin: 0 0 8px; }
 .tasks { list-style: none; margin: 0 0 8px; padding: 0; }
 .task { padding: 3px 0; }
 .task label { display: inline-block; margin: 0 8px 0 0; }
@@ -72,6 +72,7 @@ tr.absent-row { background: var(--red-bg); }
 .status-REJECTED, .status-CANCELLED, .status-OTHER { color: var(--gray); }
 .status-CLOSED { color: #b3261e; }
 fieldset.kinds { border: 1px solid var(--line); margin: 0 0 10px; padding: 4px 10px 6px; display: flex; gap: 16px; flex-wrap: wrap; }
+fieldset.kinds label { margin: 0; }
 fieldset.kinds legend { font-size: 12px; color: var(--gray); padding: 0 4px; }
 .note.warn { background: #fff6dd; border-left: 4px solid #d9a400; padding: 6px 10px; }
 .fee-line { margin: 4px 0 8px; }
@@ -86,13 +87,14 @@ ul.plain { list-style: none; margin: 0 0 8px; padding: 0; }
 .note-box textarea { height: 56px; }
 .note { color: var(--gray); font-size: 13px; margin-top: 4px; }
 h2 { font-size: 17px; margin: 0 0 6px; }
-label { display: block; font-size: 13px; color: #555; margin-top: 8px; }
+/* 余白の決まり（#129）: 見出しと欄は文字の 3 分の 1。欄の下の説明は近く（同じ仲間）、次の項目とは広く空ける */
+label { display: block; font-size: 13px; color: #555; margin-top: 16px; margin-bottom: 5px; }
 input, textarea { font: inherit; padding: 3px 6px; border: 1px solid #bbb; border-radius: 3px; }
 input[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: var(--red); }
 input.name { width: 300px; }
 textarea { width: 95%; height: 70px; }
 .count { font-size: 12px; color: var(--gray); }
-.actions { margin-top: 10px; display: flex; gap: 8px; align-items: center; }
+.actions { margin-top: 16px; display: flex; gap: 8px; align-items: center; }
 .empty { color: var(--gray); padding: 40px; text-align: center; }
 .soon { color: var(--gray); padding: 60px; text-align: center; background: #fff; border: 1px solid var(--line); }
 
@@ -159,7 +161,9 @@ table.participation caption { text-align: left; caption-side: bottom; }
 /* 日ごとの空きの表（R-8）。色だけでなく、枠の線・模様・文字でも区別する */
 .day-table .day-head { margin-bottom: 8px; }
 .dt-grid { font-size: 12px; list-style: none; margin: 0; padding: 0; }
-.dt-row { display: flex; align-items: stretch; border-bottom: 1px solid var(--line); }
+/* 部屋の行の区切りと時刻の線は、端から端まで目で追える濃さにする（#129） */
+.dt-row { display: flex; align-items: stretch; border-bottom: 2px solid #8f8f8f; }
+.dt-row:nth-child(2) { border-top: 2px solid #8f8f8f; }
 .dt-name { width: 7.5em; flex: none; padding: 4px 6px 4px 0; font-size: 13px; }
 .dt-name small { display: block; color: var(--gray); font-size: 12px; }
 .dt-track.selectable { cursor: crosshair; touch-action: pan-y; user-select: none; border-radius: 3px; }
@@ -173,7 +177,9 @@ table.participation caption { text-align: left; caption-side: bottom; }
 .dt-axis .dt-track { height: 16px; }
 .dt-axis { border-bottom: 0; }
 .dt-tick { position: absolute; top: 0; transform: translateX(-50%); color: var(--gray); font-size: 12px; }
-.dt-line { position: absolute; top: 0; bottom: 0; width: 1px; background: #eee; }
+/* 数字のある偶数の時刻は実線で濃く、間の時刻は点線 */
+.dt-line { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed #c4c4c4; }
+.dt-line.even { border-left: 1px solid #a8a8a8; }
 .dt-item { position: absolute; box-sizing: border-box; height: 20px; padding: 0 3px; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; font-size: 12px; line-height: 18px; border-radius: 3px; color: #222; }
 .dt-CONFIRMED { background: #cfe0ff; border: 2px solid var(--blue); }
 .dt-PENDING { background: var(--yellow-bg); border: 2px dashed var(--yellow); }
@@ -193,7 +199,7 @@ table.participation caption { text-align: left; caption-side: bottom; }
 .card b { display: block; font-size: 19px; margin-top: 4px; }
 .card.strong-card { border-color: var(--blue); }
 /* 未払い（参考）。収入・差額・繰越の数字とは別枠（破線）で、入っていない額だと分かるようにする（D-61） */
-.unpaid-line { border: 1px dashed #999; border-radius: 4px; padding: 6px 10px; margin: 0 0 10px; font-size: 14px; }
+.unpaid-line { border: 2px dashed #e5738a; border-radius: 4px; padding: 6px 10px; margin: 0 0 10px; font-size: 14px; }
 .balance-table .ref-col { border-left: 2px dashed #bbb; font-size: 13px; }
 .strong { font-weight: bold; }
 .grid2 { display: grid; grid-template-columns: 3fr 2fr; gap: 14px; margin-top: 10px; }
@@ -202,12 +208,13 @@ table.participation caption { text-align: left; caption-side: bottom; }
 .balance-table { margin-top: 10px; }
 .expense-table th, .expense-table td, .balance-table th, .balance-table td { border-bottom: 1px solid var(--line); padding: 4px 6px; text-align: left; }
 .expense-table .num, .balance-table .num { text-align: right; white-space: nowrap; }
-.expense-table .actions { white-space: nowrap; text-align: right; }
+/* 表の中の操作の欄は、ほかの列と同じ高さに置く（全体用の .actions の flex と上の余白で、行からずれた。#129） */
+.expense-table .actions { display: table-cell; margin-top: 0; white-space: nowrap; text-align: right; }
 .balance-table tfoot th, .balance-table tfoot td { border-top: 2px solid #999; font-weight: bold; }
 .expense-form, .opening-form { margin-top: 10px; padding: 8px; background: #fafafa; border: 1px solid var(--line); }
 .expense-form h4 { margin: 0 0 4px; font-size: 14px; }
 .expense-fields { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: flex-start; }
-.expense-actions { margin-top: 8px; }
+.expense-actions { margin-top: 16px; }
 #expense-memo { width: min(100%, 26em); min-width: 14em; }
 .linklike { border: 0; background: none; color: var(--blue); text-decoration: underline; padding: 0; font: inherit; cursor: pointer; }
 @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
