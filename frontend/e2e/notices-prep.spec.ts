@@ -49,6 +49,7 @@ test('書きかけがある時に押すと確かめ、やめると移らず書�
   await page.goto('/');
   await expect(detail(page).getByRole('heading', { level: 2 })).toContainText('架空の近い会');
 
+  await detail(page).getByRole('button', { name: '編集' }).click();
   await page.getByLabel(/^題名/).fill('架空の近い会（書きかけ）');
   page.once('dialog', (d) => void d.dismiss());
   await bar(page).getByRole('button', { name: /架空の次の会の準備/ }).click();
@@ -64,6 +65,7 @@ test('ほかのタブで書きかけがある時に押してやめると、見�
   await activityWithTasks(request, '架空の近い会', 2, ['鍵を借りる']);
   await activityWithTasks(request, '架空の次の会', 5, ['お菓子を買う']);
   await page.goto('/');
+  await detail(page).getByRole('button', { name: '編集' }).click();
   await page.getByLabel(/^題名/).fill('架空の近い会（書きかけ）');
   await page.getByRole('tab', { name: 'メンバー' }).click();
 

@@ -136,6 +136,8 @@ test('2 つのタブで同じ活動を直すと、後の方を断る', async ({ 
   await other.goto('/');
   await expect(other.getByRole('region', { name: '活動の詳細' }).getByRole('heading', { level: 2 })).toContainText('架空の会');
 
+  await page.getByRole('button', { name: '編集' }).click();
+  await other.getByRole('button', { name: '編集' }).click(); // 先に開いておく（古い版の欄になる）
   await page.getByLabel(/^題名/).fill('架空の会（改）');
   await page.getByRole('button', { name: '保存' }).click();
   await expect(detail(page).getByRole('status')).toHaveText('保存しました');
@@ -152,8 +154,10 @@ test('他のタブで直された後に欠席を押すと、欄も新しい内�
   await page.goto('/');
   await expect(detail(page).getByRole('heading', { level: 2 })).toContainText('架空の会');
 
+  await page.getByRole('button', { name: '編集' }).click();
   const other = await context.newPage();
   await other.goto('/');
+  await other.getByRole('button', { name: '編集' }).click();
   await other.getByLabel(/^題名/).fill('架空の会（他のタブで改名）');
   await other.getByRole('button', { name: '保存' }).click();
   await expect(other.getByRole('region', { name: '活動の詳細' }).getByRole('status')).toHaveText('保存しました');

@@ -1,5 +1,5 @@
 // 活動と出欠の画面（要件定義書 2.3・H-1・5 章、screen-design.md の案 2）。#30
-// 左に月の一覧、右に選んだ活動の編集・中止・出欠の表。別のページに移らない。
+// 左に月の一覧、右に選んだ活動の内容（「編集」で直す。#135）・中止・出欠の表。別のページに移らない。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   changeAbsent,
@@ -24,6 +24,7 @@ import { formatMonth, formatYen, monthOf, shiftMonth, todayInTokyo } from '../..
 import { validateReceivedOn } from '../fees/validate';
 import { ActivityForm } from './ActivityForm';
 import { ActivityList } from './ActivityList';
+import { ActivityView } from './ActivityView';
 import { AttendanceTable } from './AttendanceTable';
 import { DetailHeading } from './DetailHeading';
 import type { FoldState } from './Fold';
@@ -84,6 +85,8 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
   const [bar, setBar] = useState<Bar | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // 選んだ活動は、読むだけの表示で開く。「編集」を押した時だけ入力欄にする（#135）
+  const [editing, setEditing] = useState(false);
   // 選んだ活動の月の会費（F-4）。出欠の表の横に出す
   const [fees, setFees] = useState<FeeMonth | null>(null);
   const [paying, setPaying] = useState<Paying | null>(null);
@@ -263,7 +266,41 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
     setBase({ form: f, version });
   }
 
+  function startEditing() {
+    setEditing(true);
+    setFieldErrors({});
+    setDone(null);
+  }
+
+  // 「編集」のボタンは押すと消えるので、最初の欄に移る
+  useEffect(() => {
+    if (editing) document.getElementById('activity-heldOn')?.focus();
+  }, [editing]);
+
+  // キーボードで「保存」「やめる」を押した時は、そのボタンが消えるので、読むだけの表示の「編集」に戻す
+  const editButton = useRef<HTMLButtonElement>(null);
+  const backToEditButton = useRef(false);
+  useEffect(() => {
+    if (!backToEditButton.current || editing || busy) return;
+    backToEditButton.current = false;
+    editButton.current?.focus();
+  }, [editing, busy]);
+
+  /** 編集をやめる。書きかけがあれば確かめて捨てる */
+  function stopEditing(a: Activity, byKeyboard: boolean) {
+    if (dirty && !window.confirm('保存していない変更があります。捨ててやめますか？')) return;
+    backToEditButton.current = byKeyboard;
+    startForm(formOf(a), a.version);
+    setEditing(false);
+    setFieldErrors({});
+    setDone(null);
+    // 断られた後（他の画面で変わった・消された）は、手元の内容が古いので読み直す
+    if (bar?.action === 'reloadDetail' || bar?.action === 'reloadList') onBarAction();
+    else if (bar?.action !== 'reloadFees') setBar(null);
+  }
+
   function openDetail(detail: ActivityDetail) {
+    setEditing(false);
     select({ mode: 'edit', detail });
     startForm(formOf(detail.activity), detail.activity.version);
     resetMessages();
@@ -271,6 +308,7 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
 
   function openNew() {
     userChose.current = true;
+    setEditing(false);
     select({ mode: 'new' });
     startForm(emptyForm(), null);
     resetMessages();
@@ -323,18 +361,19 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
     }
   }
 
-  function save() {
+  function save(byKeyboard: boolean) {
     const errors = validateActivity(form);
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) return;
     const input = normalizeActivity(form);
-    const editing = selection.mode === 'edit' ? selection.detail.activity : null;
+    const target = selection.mode === 'edit' ? selection.detail.activity : null;
     const version = base.version;
     void run(async () => {
       const saved =
-        editing ? await updateActivity(editing.id, version ?? editing.version, input) : await createActivity(input);
+        target ? await updateActivity(target.id, version ?? target.version, input) : await createActivity(input);
+      backToEditButton.current = byKeyboard;
       openDetail(saved);
-      setDone(editing ? '保存しました' : '追加しました');
+      setDone(target ? '保存しました' : '追加しました');
       if (monthOf(saved.activity.heldOn) !== monthRef.current) setMonth(monthOf(saved.activity.heldOn));
       else await reloadList();
     });
@@ -522,20 +561,37 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
             ) : (
               <h2>活動を追加</h2>
             )}
-            <DirtyNote dirty={dirty} />
-            <ActivityForm
-              form={form}
-              errors={fieldErrors}
-              disabled={busy}
-              onChange={(f) => {
-                setForm(f);
-                setDone(null);
-              }}
-            />
+            {selection.mode === 'edit' && !editing ? (
+              <ActivityView a={selection.detail.activity} />
+            ) : (
+              <>
+                <DirtyNote dirty={dirty} />
+                <ActivityForm
+                  form={form}
+                  errors={fieldErrors}
+                  disabled={busy}
+                  onChange={(f) => {
+                    setForm(f);
+                    setDone(null);
+                  }}
+                />
+              </>
+            )}
             <div className="actions">
-              <button type="button" className={saveClass(dirty)} disabled={busy || !dirty} onClick={save}>
-                {selection.mode === 'new' ? '追加する' : '保存'}
-              </button>
+              {selection.mode === 'edit' && !editing ? (
+                <button type="button" ref={editButton} className="btn" disabled={busy} onClick={startEditing}>
+                  編集
+                </button>
+              ) : (
+                <button type="button" className={saveClass(dirty)} disabled={busy || !dirty} onClick={(e) => save(e.detail === 0)}>
+                  {selection.mode === 'new' ? '追加する' : '保存'}
+                </button>
+              )}
+              {selection.mode === 'edit' && editing && (
+                <button type="button" className="btn quiet" disabled={busy} onClick={(e) => stopEditing(selection.detail.activity, e.detail === 0)}>
+                  やめる
+                </button>
+              )}
               {busy && <span className="gray">送っています…</span>}
               {done && !busy && (
                 <span className="ok" role="status">
