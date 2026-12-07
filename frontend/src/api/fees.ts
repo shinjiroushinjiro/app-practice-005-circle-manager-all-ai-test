@@ -27,6 +27,7 @@ export type FeeMonth = {
   activities: { id: number; heldOn: string; title: string; cancelled: boolean }[];
   rows: FeeRow[];
   unpaidCount: number;
+  unpaidAmount: number; // 未払いの合計金額 = 未払いの人数 × 今の月会費（D-60）
 };
 
 export type FeeSettings = { monthlyFee: number; version: number };

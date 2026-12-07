@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiFailure, NETWORK_MESSAGE, onDataChanged } from '../api/client';
 import { getNotices, type Notice } from '../api/notices';
-import { formatDay, formatMonth } from '../format';
+import { formatDay, formatMonth, formatYen } from '../format';
 
 type Props = {
   /** 今のタブ。変わったら読み直す */
@@ -76,7 +76,9 @@ export function NoticeBar({ tab, onOpenFees, onOpenActivity, onOpenVenue }: Prop
           const month = n.month;
           return (
             <button key={`${n.kind}-${month}`} type="button" className="notice" onClick={() => onOpenFees(month)}>
-              {formatMonth(month)}の会費の未払い <span className="red">{n.count} 人</span>
+              {formatMonth(month)}の会費の未払い <span className="red">
+                {n.count} 人{typeof n.amount === 'number' && ` ＝ ${formatYen(n.amount)}`}
+              </span>
             </button>
           );
         }

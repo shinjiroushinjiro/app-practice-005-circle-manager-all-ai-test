@@ -40,7 +40,7 @@ test.beforeEach(async ({ request }) => {
 test('出席して払っていない人を未払いに出し、受け取りを記録すると払い済みになる', async ({ page, request }) => {
   await openLastMonth(page, request);
 
-  await expect(area(page)).toContainText('未払い 1 人（架空 出田）');
+  await expect(area(page)).toContainText('未払い 1 人 ＝ 3,000 円（架空 出田）'); // 人数と合計金額（添削 B3・D-60）
   await expect(row(page, '架空 出田')).toContainText('未払い');
   await expect(row(page, '架空 欠野')).toContainText('集めない');
   await page.screenshot({ path: 'test-results/fees-unpaid.png', fullPage: true });

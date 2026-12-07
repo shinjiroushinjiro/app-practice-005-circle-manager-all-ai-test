@@ -10,9 +10,10 @@ import example.circle.member.MemberStatus;
  * 会費の月の表（F-3）。行はメンバー、列はその月の活動。
  * 行に出るのは、その月の活動の対象者になった人と、その月の支払いの記録がある人（退会した人も。D-23）。
  * asOf: サーバーが数えた日（今日）。「未払い」は、出席した活動の日が過ぎてから（D-6）。
+ * unpaidAmount: 未払いの合計金額 = 未払いの人数 × 今の月会費（D-60）。
  */
 public record FeeMonth(YearMonth month, int monthlyFee, int feeVersion, LocalDate asOf, List<Day> activities,
-		List<Row> rows, int unpaidCount) {
+		List<Row> rows, int unpaidCount, long unpaidAmount) {
 
 	public FeeMonth {
 		activities = List.copyOf(activities);

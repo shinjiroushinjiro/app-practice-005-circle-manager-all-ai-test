@@ -233,7 +233,10 @@ export function FeesPage({ active, jump = null }: Props) {
       ) : (
         <>
           <p className="fee-summary">
-            未払い <span className={unpaid.length > 0 ? 'red' : ''}>{unpaid.length} 人</span>
+            未払い{' '}
+            <span className={unpaid.length > 0 ? 'red' : ''}>
+              {unpaid.length} 人 ＝ {formatYen(data.unpaidAmount)}
+            </span>
             {unpaid.length > 0 && <span>（{unpaid.map((r) => r.name).join('、')}）</span>}
             <span className="gray fee-received">
               受け取り {paidRows.length} 人 ＝ {formatYen(received)}
