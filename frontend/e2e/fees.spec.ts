@@ -229,6 +229,7 @@ test('会費の断りで「出欠と会費を読み直す」を押しても、�
   await addMemberByApi(request, '架空 出田', dayFromToday(-90));
   await addActivityByApi(request, '架空の今日の会', dayFromToday(0));
   await openTodayActivity(page);
+  await attendance(page).getByRole('button', { name: '編集' }).click();
   await attendance(page).getByLabel(/題名/).fill('架空の今日の会（書きかけ）');
   await attendance(page).getByRole('button', { name: '架空 出田 さんの会費を受け取る' }).click();
 

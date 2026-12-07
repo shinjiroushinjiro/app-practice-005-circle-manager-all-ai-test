@@ -105,6 +105,9 @@ for (const width of WIDTHS) test(`全部の画面の写真を撮る（幅 ${widt
   await expect(page.getByRole('region', { name: '活動メモ' }).getByLabel('良かった点')).toHaveValue('全員が発言できた');
   await shot(page, '4-活動-書いてあるメモ');
 
+  await page.getByRole('region', { name: '活動の詳細' }).getByRole('button', { name: '編集' }).click();
+  await shot(page, '4b-活動-編集中');
+
   await page.getByRole('button', { name: '＋ 追加' }).click();
   await shot(page, '5-活動-追加の欄');
 

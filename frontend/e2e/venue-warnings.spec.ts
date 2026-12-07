@@ -254,6 +254,7 @@ test('活動の日付・時刻を変えると、会場の箱がずれを知ら�
   await expect(box.getByTestId('venue-mismatch')).toHaveCount(0);
 
   // 活動を、別の時刻に直す（画面から）
+  await page.getByRole('button', { name: '編集' }).click();
   await page.getByLabel('開始（15 分ごと）').fill('10:00');
   await page.getByLabel('終了').fill('12:00');
   await page.getByRole('button', { name: '保存' }).click();
