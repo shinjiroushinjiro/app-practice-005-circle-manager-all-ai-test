@@ -27,7 +27,7 @@ type Props = {
 export function PayForm({ memberId, name, monthlyFee, receivedOn, error, busy, onChangeDate, onSave, onCancel }: Props) {
   const id = `received-${memberId}`;
   return (
-    <div>
+    <div className="pay-form">
       <label htmlFor={id} style={{ display: 'inline', marginTop: 0, marginRight: 4 }}>
         受け取った日
       </label>

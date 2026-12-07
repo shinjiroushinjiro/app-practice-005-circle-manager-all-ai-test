@@ -280,7 +280,7 @@ function FeeSetting({ monthlyFee, edit, busy, onStart, onChange, onSave, onCance
     return (
       <div>
         月会費: <strong>{formatYen(monthlyFee)}</strong>{' '}
-        <button type="button" className="btn quiet" disabled={busy} onClick={onStart}>
+        <button type="button" className="btn quiet small" disabled={busy} onClick={onStart}>
           変える
         </button>
       </div>
