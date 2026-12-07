@@ -386,7 +386,7 @@ function MemberForm({ form, errors, disabled, onChange }: FormProps) {
       />
       {errors.joinedOn && <div id="member-joined-err" className="err">{errors.joinedOn}</div>}
 
-      <label htmlFor="member-memo">メモ（休止・退会のいきさつなど）</label>
+      <label htmlFor="member-memo">メモ（入会の理由・目的・目標、休止・退会の経緯など）</label>
       <textarea
         id="member-memo"
         value={form.memo}

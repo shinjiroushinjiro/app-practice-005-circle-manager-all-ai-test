@@ -58,7 +58,7 @@ export function AttendanceTable(props: TableProps) {
           </thead>
           <tbody>
             {detail.attendances.map((t) => (
-              <tr key={t.memberId}>
+              <tr key={t.memberId} className={t.absent ? 'absent-row' : undefined}>
                 <td>
                   {t.name}
                   {t.memberStatus !== 'ACTIVE' && <span className="gray">（今は{STATUS_LABEL[t.memberStatus]}）</span>}
@@ -74,7 +74,7 @@ export function AttendanceTable(props: TableProps) {
                   >
                     欠席
                   </button>{' '}
-                  <span className={t.absent ? 'red' : 'gray'}>{t.absent ? '欠席' : '参加予定'}</span>
+                  <span className={t.absent ? 'badge-absent' : 'gray'}>{t.absent ? '欠席' : '参加予定'}</span>
                 </td>
                 <td>
                   <AttendanceFee
