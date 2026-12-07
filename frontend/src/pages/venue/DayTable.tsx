@@ -2,7 +2,7 @@
 // 自分たちの有効な予約・他団体の予約・利用不可日を、色と文字の両方で区別して出す。何も無い所が空き。
 // 日付が変わるたびに API から取り直し、遅れて届いた古い結果は捨てる。取れなかった時・取り直している間は、
 // 別の日の表や空きを見せない（D-52）。時間が重なる予約は別の段に分けて、どれも押せるようにする。
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent } from 'react';
 import { hhmm } from '../../api/activities';
 import { ApiFailure, NETWORK_MESSAGE } from '../../api/client';
 import {
@@ -69,6 +69,8 @@ const MIN_TRACK = 44;
 export function DayTable({ date, onDateChange, reloadKey, onPick, marker, selectable, ignoreOwnId, onSelect }: Props) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const [keys, setKeys] = useState<Keys | null>(null);
+  const prevKeys = keys;
+  const byPointer = useRef(false); // 行にフォーカスが移ったのが、マウス・指の操作によるか
   const [blocked, setBlocked] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<DayAvailability | null>(null);
@@ -76,6 +78,14 @@ export function DayTable({ date, onDateChange, reloadKey, onPick, marker, select
   const [failure, setFailure] = useState<{ date: string; message: string } | null>(null);
   const [retry, setRetry] = useState(0);
   const seq = useRef(0);
+
+  // 日付が変わった・なぞれなくなった時は、途中の選びかたも知らせも捨てる（古い日の範囲を、新しい日に入れないため）
+  useEffect(() => {
+    setDrag(null);
+    setKeys(null);
+    setBlocked(null);
+    setPicked(null);
+  }, [date, selectable]);
 
   useEffect(() => {
     const mine = ++seq.current;
@@ -127,6 +137,7 @@ export function DayTable({ date, onDateChange, reloadKey, onPick, marker, select
 
   function pointerDown(e: PointerEvent<HTMLDivElement>, row: RoomRow) {
     if (!selectable || e.button !== 0 || (e.target as HTMLElement).closest('.dt-item')) return;
+    byPointer.current = true;
     const box = e.currentTarget.getBoundingClientRect();
     const cell = cellAt((e.clientX - box.left) / box.width);
     const hit = firstConflict(busyOf(row), cell, cell + STEP);
@@ -145,7 +156,10 @@ export function DayTable({ date, onDateChange, reloadKey, onPick, marker, select
     if (!drag || drag.roomId !== row.room.id) return;
     const box = e.currentTarget.getBoundingClientRect();
     const cell = cellAt((e.clientX - box.left) / box.width);
-    if (cell === drag.cur) return;
+    if (cell === drag.cur) {
+      setBlocked(null); // 有効な所へ戻った
+      return;
+    }
     const r = rangeOf(drag.anchor, cell);
     const hit = firstConflict(busyOf(row), r.start, r.end);
     if (hit) {
@@ -157,12 +171,34 @@ export function DayTable({ date, onDateChange, reloadKey, onPick, marker, select
   }
 
   function pointerUp(row: RoomRow) {
+    byPointer.current = false;
     if (drag && drag.roomId === row.room.id) finish(row, drag.anchor, drag.cur);
     setDrag(null);
   }
 
+  function pointerCancel() {
+    byPointer.current = false;
+    setDrag(null);
+    setBlocked(null);
+  }
+
+  // 行にフォーカスが来たら、キーボードの選びかたを始める（マウス・指で押した時は始めない。帯が残らないように）
+  function focusRow(e: FocusEvent<HTMLDivElement>, row: RoomRow) {
+    if (e.target !== e.currentTarget || byPointer.current) return;
+    setKeys((k) => (k && k.roomId === row.room.id ? k : { roomId: row.room.id, cur: DAY_START, anchor: null }));
+  }
+
+  function blurRow(e: FocusEvent<HTMLDivElement>) {
+    if (e.target !== e.currentTarget) return;
+    setKeys(null);
+    setBlocked(null);
+  }
+
   function keyDown(e: KeyboardEvent<HTMLDivElement>, row: RoomRow) {
-    if (!selectable || !keys || keys.roomId !== row.room.id) return;
+    // 行の中の予約ボタンで押した Enter・Space は、ボタンのもの（予約を開く）。ここでは扱わない
+    if (!selectable || e.target !== e.currentTarget) return;
+    // マウスで行を押した後は、まだ keys が無い。最初のキーで始める
+    const keys: Keys = prevKeys && prevKeys.roomId === row.room.id ? prevKeys : { roomId: row.room.id, cur: DAY_START, anchor: null };
     const move = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
     if (move !== 0) {
       e.preventDefault();
@@ -283,13 +319,10 @@ export function DayTable({ date, onDateChange, reloadKey, onPick, marker, select
                           onPointerDown: (e: PointerEvent<HTMLDivElement>) => pointerDown(e, row),
                           onPointerMove: (e: PointerEvent<HTMLDivElement>) => pointerMove(e, row),
                           onPointerUp: () => pointerUp(row),
-                          onPointerCancel: () => setDrag(null),
+                          onPointerCancel: pointerCancel,
                           onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => keyDown(e, row),
-                          onFocus: () => setKeys((k) => (k && k.roomId === row.room.id ? k : { roomId: row.room.id, cur: DAY_START, anchor: null })),
-                          onBlur: () => {
-                            setKeys(null);
-                            setBlocked(null);
-                          },
+                          onFocus: (e: FocusEvent<HTMLDivElement>) => focusRow(e, row),
+                          onBlur: blurRow,
                         }
                       : {})}
                   >

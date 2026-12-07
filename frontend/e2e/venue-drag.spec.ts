@@ -64,6 +64,7 @@ test('表の上をなぞると、右の入力欄に部屋・日付・開始・�
   await expect(detail(page).getByLabel('開始（15 分ごと）')).toHaveValue('10:00');
   await expect(detail(page).getByLabel('終了')).toHaveValue('11:45'); // 最後に指したますの終わりまで
   await expect(guide(page)).toContainText('10:00〜11:45 を、右の入力欄に入れました');
+  await expect(page.getByTestId('day-pick')).toHaveCount(0); // 離した後に、帯（08:00 の目印など）を残さない
   // 入れただけ。保存はまだ（保存していない変更の表示が出る）
   await expect(detail(page).getByText('保存していない変更があります')).toBeVisible();
   await expect(list(page).getByText('この月の予約・利用不可日はありません')).toBeVisible();
@@ -126,6 +127,32 @@ test('キーボードだけで、← → と Enter で開始と終了を決め�
   await expect(detail(page).getByLabel('開始（15 分ごと）')).toHaveValue('10:00');
   await expect(detail(page).getByLabel('終了')).toHaveValue('11:00');
   await expect(guide(page)).toContainText('を、右の入力欄に入れました');
+});
+
+test('なぞれる間も、表の中の予約ボタンは、キーボードの Enter で開ける。重なりに入って戻ると赤が消える（A5）', async ({ page, request }) => {
+  const day = dayFromToday(3);
+  await otherByApi(request, await roomId(request, '第 1 会議室'), day, '12:00', '14:00', '架空の囲碁クラブ');
+  await page.goto('/');
+  await openVenue(page);
+  await list(page).getByRole('button', { name: '＋ 追加' }).click();
+  await table(page).getByLabel('日付').fill(day);
+
+  // 重なりに入って、元のますに戻る → 赤の知らせは消える
+  await dragTo(page, room1(page), at(10), at(10), false);
+  const a = await pointAt(room1(page), at(10, 30));
+  const b = await pointAt(room1(page), at(12, 30));
+  await page.mouse.move(b.x, b.y, { steps: 4 });
+  await expect(guide(page)).toContainText('ここまでです');
+  await page.mouse.move(a.x, a.y, { steps: 4 });
+  await page.mouse.move((await pointAt(room1(page), at(10))).x, a.y, { steps: 3 });
+  await expect(guide(page)).not.toContainText('ここまでです');
+  await page.mouse.up();
+
+  // 予約ボタンに移り、Enter で開く（表のキー操作に取られない）。書きかけがあるので、移る前の確かめに「移る」と答える
+  page.once('dialog', (d) => void d.accept());
+  await table(page).getByRole('button', { name: /他団体 12:00〜14:00/ }).focus();
+  await page.keyboard.press('Enter');
+  await expect(detail(page).getByRole('heading', { name: '他団体の予約の記録' })).toBeVisible();
 });
 
 test('日付は「前の日」「次の日」「今日」で動かせる（A5）', async ({ page }) => {

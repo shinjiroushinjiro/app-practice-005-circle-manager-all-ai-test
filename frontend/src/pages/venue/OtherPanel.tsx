@@ -52,6 +52,8 @@ export function OtherPanel({ fill, rooms, item, onChanged, onDirtyChange }: Prop
   useEffect(() => {
     if (!fill || fill.nonce === seenFill.current) return;
     seenFill.current = fill.nonce;
+    setErrors({}); // 古い入力の間違いの文を残さない
+    setBar(null);
     setForm((f) => ({ ...f, roomId: String(fill.roomId), reservedOn: fill.reservedOn, startTime: fill.startTime, endTime: fill.endTime }));
   }, [fill]);
 
