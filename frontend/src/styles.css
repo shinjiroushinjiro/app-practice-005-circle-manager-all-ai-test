@@ -14,8 +14,11 @@
 body { margin: 0; color: #222; background: #fafafa; min-width: 1024px; }
 header { display: flex; align-items: center; gap: 24px; padding: 8px 16px; background: #fff; border-bottom: 1px solid var(--line); }
 header h1 { font-size: 17px; margin: 0; }
-[role='tablist'] button { border: 0; background: none; padding: 10px 14px; font-size: 15px; border-bottom: 3px solid transparent; }
-[role='tablist'] button[aria-selected='true'] { border-color: var(--blue); color: var(--blue); font-weight: bold; }
+/* 上のメニューは、枠つきのボタン形。選んでいるものは青の塗りつぶし（添削 A1） */
+[role='tablist'] { display: flex; gap: 8px; }
+[role='tablist'] button { border: 1px solid var(--blue); background: #fff; color: var(--blue); border-radius: 6px; padding: 8px 16px; font-size: 15px; }
+[role='tablist'] button:hover { background: var(--blue-bg); }
+[role='tablist'] button[aria-selected='true'] { background: var(--blue); color: #fff; font-weight: bold; }
 main { padding: 12px 16px 16px; }
 button { font: inherit; cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: 0.55; }
@@ -41,6 +44,9 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 
 .red { color: var(--red); font-weight: bold; }
 .yellow { color: var(--yellow); }
+/* 欠席の行は、背景の色と「欠席」の札で見分ける（添削 B1）。赤い背景は会費の未払いの行と同じ色だが、札の文字で区別する */
+tr.absent-row { background: var(--red-bg); }
+.badge-absent { background: var(--red); color: #fff; font-weight: bold; font-size: 13px; padding: 1px 8px; border-radius: 10px; }
 .gray { color: var(--gray); }
 .err { background: var(--red-bg); color: var(--red); padding: 4px 8px; margin: 4px 0; font-size: 13px; }
 .bar { padding: 8px 12px; margin-bottom: 10px; font-size: 14px; }
@@ -107,7 +113,11 @@ th { background: #f6f6f6; font-weight: normal; color: #555; }
 .warn-cell { background: var(--yellow-bg); color: var(--yellow); padding: 0 4px; border-radius: 3px; }
 .warn-line { background: var(--yellow-bg); color: var(--yellow); padding: 4px 8px; border-radius: 3px; }
 .year-switch { display: flex; gap: 10px; align-items: center; margin: 8px 0 4px; }
-table.participation th, table.participation td { text-align: center; padding: 4px 2px; font-size: 13px; }
+table.participation th, table.participation td { text-align: center; padding: 6px 4px; font-size: 16px; }
+table.participation tr.month-head th { font-size: 14px; }
+table.participation tr.month-head:not(:first-child) th { border-top: 2px solid var(--line); }
+table.participation tfoot th { text-align: right; }
+table.participation tfoot td { background: #f6f6f6; }
 table.participation caption { text-align: left; caption-side: bottom; }
 /* 「気をつけること」の帯（H-2、#41）。どのタブでも上に出す */
 .notice-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 6px 16px; background: #fff; border-bottom: 1px solid var(--line); font-size: 14px; }

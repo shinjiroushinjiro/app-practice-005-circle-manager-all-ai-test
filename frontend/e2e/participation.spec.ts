@@ -70,6 +70,9 @@ test('参加状況は年ごとに、出席回数／対象回数で見せる（�
   await expect(cells.nth(10)).toHaveText('1/1'); // 11 月
   await expect(cells.nth(0)).toHaveText('—');
   await expect(cells.last()).toHaveText('2/3');
+  // 6 か月ずつ 2 段（見出しは 1〜6 月・7〜12 月）と、年の合計の行（添削 B2）
+  await expect(box(page).getByRole('columnheader')).toHaveText(['1 月', '2 月', '3 月', '4 月', '5 月', '6 月', '7 月', '8 月', '9 月', '10 月', '11 月', '12 月']);
+  await expect(box(page).getByRole('rowheader')).toHaveText(`${lastYear} 年の合計`);
   await page.screenshot({ path: 'test-results/participation-year.png', fullPage: true });
 });
 
