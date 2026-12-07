@@ -161,7 +161,18 @@ table.participation caption { text-align: left; caption-side: bottom; }
 .fee-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
 .fee-summary { font-size: 15px; margin: 8px 0 2px; }
 .fee-table .num { text-align: center; white-space: nowrap; }
-.fee-table tbody th { background: none; color: inherit; white-space: nowrap; }
+.fee-table tbody th { background: none; color: inherit; }
+/* 行の操作は、名前の近くに置く（#133）。名前と会費（出欠）の列は中身の幅にし、残りは後ろの列に回す */
+.fee-table th:first-child, .attend-table th:first-child, .attend-table td:first-child,
+.attend-table th:nth-child(2), .attend-table td:nth-child(2), .fee-table .fee-cell { width: 1%; white-space: nowrap; padding-right: 16px; }
+.member-name { display: inline-block; width: max-content; max-width: 11em; white-space: normal; overflow-wrap: anywhere; }
+.fee-table .pay-form { width: max-content; max-width: 18em; white-space: normal; }
+/* 出欠の表は右の枠の中で狭いので、受け取りの欄は幅を決めず、見出しを欄の上に置いて折り返す */
+.attend-table .member-name { max-width: 8em; }
+.attend-table .pay-form label { display: block !important; }
+.fee-table th.num, .fee-table td.num { padding-left: 4px; padding-right: 4px; }
+/* マウスを乗せた行が分かるように、上下に線を引く。未払い・欠席の背景の色は残す */
+.fee-table tbody tr:hover > *, .attend-table tbody tr:hover > * { box-shadow: inset 0 2px 0 var(--blue), inset 0 -2px 0 var(--blue); }
 .fee-table tr.unpaid { background: var(--red-bg); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 

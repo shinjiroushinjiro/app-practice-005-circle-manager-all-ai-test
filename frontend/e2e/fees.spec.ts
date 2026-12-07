@@ -55,6 +55,52 @@ test('出席して払っていない人を未払いに出し、受け取りを�
   await expect(area(page)).toContainText('受け取り 1 人 ＝ 3,000 円');
 });
 
+test('会費の列は名前のすぐ右。長い名前と多い日付でも、1024px で受け取りの欄がはみ出さない（#133）', async ({ page, request }) => {
+  await page.setViewportSize({ width: 1024, height: 720 });
+  const name = `架空${'長'.repeat(48)}`; // 名前の上限の 50 文字
+  await addMemberByApi(request, name, dayFromToday(-90));
+  const { month } = lastMonth();
+  for (let d = 1; d <= 8; d++) await addActivityByApi(request, `架空の会 ${d}`, `${month}-0${d}`);
+  await page.goto('/');
+  await page.getByRole('tab', { name: '会費' }).click();
+  await area(page).getByRole('button', { name: '前の月' }).click();
+
+  await expect(area(page).getByRole('columnheader').nth(1)).toHaveText(/月の会費$/);
+  const button = area(page).getByRole('button', { name: `${name} さんの会費を受け取る` });
+  const nameBox = await row(page, name).getByRole('rowheader').boundingBox();
+  const buttonBox = await button.boundingBox();
+  if (!nameBox || !buttonBox) throw new Error('名前かボタンが見えない');
+  expect(buttonBox.x - (nameBox.x + nameBox.width)).toBeLessThan(250);
+
+  await button.click();
+  await expect(area(page).getByLabel('受け取った日')).toBeVisible();
+  expect(await page.locator(':root').evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(1024);
+  // 画面の横スクロールが出なくても、表が枠からはみ出すことがある
+  const tableBox = await area(page).getByRole('table').boundingBox();
+  const areaBox = await area(page).boundingBox();
+  if (!tableBox || !areaBox) throw new Error('表が見えない');
+  expect(tableBox.x + tableBox.width).toBeLessThanOrEqual(areaBox.x + areaBox.width);
+  await page.screenshot({ path: 'test-results/fees-pay-1024.png', fullPage: true });
+});
+
+test('活動の出欠の表も、長い名前で受け取りの欄を開いて、1024px の枠に収まる（#133）', async ({ page, request }) => {
+  await page.setViewportSize({ width: 1024, height: 720 });
+  const name = `架空${'長'.repeat(48)}`;
+  await addMemberByApi(request, name, dayFromToday(-90));
+  await addActivityByApi(request, '架空の読書会', dayFromToday(0));
+  await page.goto('/');
+  await page.getByRole('button', { name: `${name} さんの会費を受け取る` }).click();
+  await expect(page.getByLabel('受け取った日')).toBeVisible();
+
+  expect(await page.locator(':root').evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(1024);
+  const table = page.locator('.attend-table');
+  const tableBox = await table.boundingBox();
+  const parentBox = await table.locator('..').boundingBox();
+  if (!tableBox || !parentBox) throw new Error('表が見えない');
+  expect(tableBox.x + tableBox.width).toBeLessThanOrEqual(parentBox.x + parentBox.width + 1);
+  await page.screenshot({ path: 'test-results/fees-activity-pay-1024.png', fullPage: true });
+});
+
 test('先の日付では記録できない（画面で止める）', async ({ page, request }) => {
   await openLastMonth(page, request);
   await row(page, '架空 出田').getByRole('button', { name: /受け取る/ }).click();
