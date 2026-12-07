@@ -17,6 +17,7 @@ import {
 } from '../../api/activities';
 import { ApiFailure, NETWORK_MESSAGE } from '../../api/client';
 import { getFeeMonth, recordPayment, type FeeMonth } from '../../api/fees';
+import { DirtyNote, saveClass } from '../../components/DirtyNote';
 import { FailureBar } from '../../components/FailureBar';
 import { canPay, type Paying } from '../../components/PayForm';
 import { formatMonth, formatYen, monthOf, shiftMonth, todayInTokyo } from '../../format';
@@ -521,6 +522,7 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
             ) : (
               <h2>活動を追加</h2>
             )}
+            <DirtyNote dirty={dirty} />
             <ActivityForm
               form={form}
               errors={fieldErrors}
@@ -531,7 +533,7 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
               }}
             />
             <div className="actions">
-              <button type="button" className="btn main" disabled={busy || !dirty} onClick={save}>
+              <button type="button" className={saveClass(dirty)} disabled={busy || !dirty} onClick={save}>
                 {selection.mode === 'new' ? '追加する' : '保存'}
               </button>
               {busy && <span className="gray">送っています…</span>}
@@ -540,7 +542,6 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
                   {done}
                 </span>
               )}
-              {dirty && !busy && <span className="yellow">保存していない変更があります</span>}
             </div>
             {selection.mode === 'new' && <p className="note">追加すると、在籍のメンバー全員が「参加予定」になります。</p>}
             {selection.mode === 'edit' && (

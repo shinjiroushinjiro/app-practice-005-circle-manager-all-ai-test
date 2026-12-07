@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { ApiFailure, NETWORK_MESSAGE } from '../../api/client';
 import { createClosedDay, deleteClosedDay, type ClosedDay, type Room } from '../../api/reservations';
+import { DirtyNote, saveClass } from '../../components/DirtyNote';
 import { FailureBar } from '../../components/FailureBar';
 import { formatDay } from '../../format';
 
@@ -95,6 +96,7 @@ export function ClosedPanel({ rooms, item, onChanged, onDirtyChange }: Props) {
         </>
       ) : (
         <>
+          <DirtyNote dirty={dirty} />
           <div className="inline-fields">
             <div>
               <label htmlFor="closed-closedOn">日付（必須）</label>
@@ -142,10 +144,9 @@ export function ClosedPanel({ rooms, item, onChanged, onDirtyChange }: Props) {
             </div>
           )}
           <div className="actions">
-            <button type="button" className="btn main" disabled={busy || !dirty} onClick={save}>
+            <button type="button" className={saveClass(dirty)} disabled={busy || !dirty} onClick={save}>
               追加する
             </button>
-            {dirty && !busy && <span className="yellow">保存していない変更があります</span>}
             {busy && <span className="gray">送っています…</span>}
           </div>
         </>

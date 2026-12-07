@@ -118,6 +118,8 @@ th { background: #f6f6f6; font-weight: normal; color: #555; }
 /* 未保存（添削 A4）。橙 = 書きかけ。赤は「退会・消す」の色なので使わない */
 .dirty-note { background: #fff1e0; color: var(--orange); border: 1px solid var(--orange); padding: 4px 8px; margin: 6px 0; border-radius: 3px; font-weight: bold; }
 .dirty-note.off { visibility: hidden; }
+/* 折りたたみの見出しの中の知らせ（活動メモ）。たたんでいても見える */
+.dirty-inline { color: var(--orange); font-weight: bold; margin-left: 12px; }
 .dirty-note::before { content: '\200b'; } /* 文が空でも、1 行の高さを保つ */
 .btn.warn { background: var(--orange); border-color: var(--orange); color: #fff; font-weight: bold; }
 /* 日付の入力欄: 広く大きくし、二段に折り返さない（添削 A2）。標準のカレンダーの窓の大きさは変えられない */

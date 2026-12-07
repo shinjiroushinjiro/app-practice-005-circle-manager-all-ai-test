@@ -165,6 +165,8 @@ test('通信が切れたら、保存できたように見せず、入力を残�
   await expect(page.getByRole('alert')).toContainText(NETWORK);
   await expect(detail(page).getByLabel('部屋（必須）')).toHaveValue(/\d+/);
   await expect(detail(page).getByText('保存していない変更があります')).toBeVisible();
+  await expect(detail(page).getByRole('button', { name: '追加する' })).toHaveClass(/warn/); // 書きかけの間、保存は橙（#111）
+  await page.screenshot({ path: 'test-results/venue-dirty.png', fullPage: true });
 });
 
 test('書きかけがある時に別の予約を選ぶと確かめ、やめると書きかけが残る', async ({ page, request }) => {

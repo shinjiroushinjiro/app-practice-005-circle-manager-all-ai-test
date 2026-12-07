@@ -19,6 +19,7 @@ import {
   type ReservationStatus,
   type Room,
 } from '../../api/reservations';
+import { DirtyNote, saveClass } from '../../components/DirtyNote';
 import { FailureBar } from '../../components/FailureBar';
 import { formatDay, formatMonth, formatYen, monthOf, shiftMonth, todayInTokyo } from '../../format';
 import { ClosedPanel } from './ClosedPanel';
@@ -495,6 +496,7 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
                 {STATUS_LABEL[current.status]}の予約は、直せません。同じ活動に、別の予約を作れます（{formatDay(current.reservedOn)}・{formatYen(current.fee)}）。
               </div>
             )}
+            {editable && <DirtyNote dirty={dirty} />}
             <ReservationForm
               form={form}
               errors={errors}
@@ -517,10 +519,9 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
             {editable && <WarningNote warnings={check.warnings} failed={check.failed} />}
             {editable && (
               <div className="actions">
-                <button type="button" className="btn main" disabled={busy || !dirty || Boolean(duplicate)} onClick={save}>
+                <button type="button" className={saveClass(dirty)} disabled={busy || !dirty || Boolean(duplicate)} onClick={save}>
                   {selection.mode === 'new' ? '追加する' : '保存'}
                 </button>
-                {dirty && !busy && <span className="yellow">保存していない変更があります</span>}
                 {busy && <span className="gray">送っています…</span>}
                 {done && !busy && (
                   <span className="ok" role="status">
