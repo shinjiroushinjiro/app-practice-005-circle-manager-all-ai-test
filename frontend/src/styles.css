@@ -188,7 +188,8 @@ table.participation caption { text-align: left; caption-side: bottom; }
 /* 収支のタブ（#85） */
 .opening-line { margin: 8px 0 4px; }
 .cards { display: flex; gap: 10px; margin: 10px 0; flex-wrap: wrap; }
-.card { flex: 1; min-width: 120px; border: 1px solid var(--line); border-radius: 4px; padding: 8px; text-align: center; }
+/* 見出しは言葉の切れ目で折り返す（1024px で「会費」が 2 行に分かれた。#127） */
+.card { flex: 1; min-width: 120px; border: 1px solid var(--line); border-radius: 4px; padding: 8px; text-align: center; word-break: auto-phrase; }
 .card b { display: block; font-size: 19px; margin-top: 4px; }
 .card.strong-card { border-color: var(--blue); }
 /* 未払い（参考）。収入・差額・繰越の数字とは別枠（破線）で、入っていない額だと分かるようにする（D-61） */

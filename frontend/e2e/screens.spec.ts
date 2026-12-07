@@ -1,16 +1,21 @@
 // 画面の見た目の写真を、全部の画面で撮る（私が目で見て、ずれ・折り返し・読みにくさを探すための道具）。
-// 確かめることは何も無い。撮った写真は test-results/screens/ に出る（次の実行で消える）。
+// 確かめるのは「横にはみ出していないか」だけ。撮った写真は test-results/screens/幅/ に出る（次の実行で消える）。
 // 機能を作るたびに、ここに画面を足し、撮った写真を実際に開いて見る（self-check.md 第 6 章）。
 import type { Page } from '@playwright/test';
 import { addActivityByApi, addMemberByApi, dayFromToday, expect, resetDb, test } from './fixtures';
 
-const SHOTS = 'test-results/screens';
+// 1280 はふだんの幅、1024 は要件の一番狭い幅（2.11。#127）
+const WIDTHS = [1280, 1024];
 
 async function shot(page: Page, name: string) {
-  await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
+  const width = page.viewportSize()?.width ?? 0;
+  await page.screenshot({ path: `test-results/screens/${width}/${name}.png`, fullPage: true });
+  const contentWidth = await page.locator(':root').evaluate((el) => el.scrollWidth);
+  expect.soft(contentWidth, `${name}（幅 ${width}px）が横にはみ出している`).toBeLessThanOrEqual(width);
 }
 
-test('全部の画面の写真を撮る', async ({ page, request }) => {
+for (const width of WIDTHS) test(`全部の画面の写真を撮る（幅 ${width}px）`, async ({ page, request }) => {
+  await page.setViewportSize({ width, height: 720 });
   await resetDb(request);
   const members = [] as number[];
   for (const name of ['架空 出田', '架空 欠田', '架空 新田']) members.push(await addMemberByApi(request, name));
