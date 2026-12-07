@@ -1,5 +1,5 @@
 // 画面の見た目の写真を、全部の画面で撮る（私が目で見て、ずれ・折り返し・読みにくさを探すための道具）。
-// 確かめるのは「横にはみ出していないか」だけ。撮った写真は test-results/screens/幅/ に出る（次の実行で消える）。
+// 自動で確かめるのは「横にはみ出していないか」と「欄とボタンの高さがそろっているか」の 2 つ。撮った写真は test-results/screens/幅/ に出る（次の実行で消える）。
 // 機能を作るたびに、ここに画面を足し、撮った写真を実際に開いて見る（self-check.md 第 6 章）。
 import type { Page } from '@playwright/test';
 import { addActivityByApi, addMemberByApi, dayFromToday, expect, resetDb, test } from './fixtures';
@@ -10,6 +10,21 @@ const WIDTHS = [1280, 1024];
 async function shot(page: Page, name: string) {
   const width = page.viewportSize()?.width ?? 0;
   await page.screenshot({ path: `test-results/screens/${width}/${name}.png`, fullPage: true });
+  // 1 行の欄と、単独で置くボタンは、同じ高さ（36px。#131）。除くボタンは styles.css の例外と同じにする
+  const wrong = await page
+    .locator("input:not([type='checkbox']):not([type='radio']), select, .btn")
+    .filter({ visible: true })
+    .evaluateAll((els) =>
+      els
+        .filter(
+          (el) =>
+            !el.matches('table .btn, .tasks .btn, .err .btn, .notice-bar .btn, .btn.small') ||
+            el.matches('.pay-form .btn, .task:has(input.name) .btn'),
+        )
+        .filter((el) => Math.round(el.getBoundingClientRect().height) !== 36)
+        .map((el) => `${el.tagName} ${el.getAttribute('aria-label') ?? el.id ?? ''} ${el.textContent?.slice(0, 15) ?? ''}`),
+    );
+  expect.soft(wrong, `${name}（幅 ${width}px）の欄・ボタンの高さがそろっていない`).toEqual([]);
   const contentWidth = await page.locator(':root').evaluate((el) => el.scrollWidth);
   expect.soft(contentWidth, `${name}（幅 ${width}px）が横にはみ出している`).toBeLessThanOrEqual(width);
 }

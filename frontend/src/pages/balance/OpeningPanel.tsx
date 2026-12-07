@@ -20,14 +20,14 @@ export function OpeningPanel({ opening, draft, busy, onStart, onChange, onSave, 
     return opening.registered && opening.startMonth !== null && opening.amount !== null ? (
       <div>
         初期残高: <strong>{formatMonth(opening.startMonth)}から {formatYen(opening.amount)}</strong>{' '}
-        <button type="button" className="btn quiet" disabled={busy} onClick={onStart}>
+        <button type="button" className="btn quiet small" disabled={busy} onClick={onStart}>
           直す
         </button>
       </div>
     ) : (
       <div>
         初期残高: <span className="red">未登録</span>{' '}
-        <button type="button" className="btn main" disabled={busy} onClick={onStart}>
+        <button type="button" className="btn main small" disabled={busy} onClick={onStart}>
           登録する
         </button>
       </div>

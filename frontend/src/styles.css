@@ -9,6 +9,7 @@
   --blue-bg: #e3f0fc;
   --gray: #6b6b6b;
   --line: #ddd;
+  --control: 36px; /* 1 行の入力欄・選択の欄・ボタンの高さ */
   font-family: 'Yu Gothic UI', 'Meiryo', sans-serif;
   font-size: 15px;
 }
@@ -91,7 +92,7 @@ h2 { font-size: 17px; margin: 0 0 6px; }
 label { display: block; font-size: 13px; color: #555; margin-top: 16px; margin-bottom: 5px; }
 input, textarea { font: inherit; padding: 3px 6px; border: 1px solid #bbb; border-radius: 3px; }
 input[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: var(--red); }
-input.name { width: 300px; }
+input.name { width: 314px; }
 textarea { width: 95%; height: 70px; }
 .count { font-size: 12px; color: var(--gray); }
 .actions { margin-top: 16px; display: flex; gap: 8px; align-items: center; }
@@ -125,7 +126,13 @@ th { background: #f6f6f6; font-weight: normal; color: #555; }
 .dirty-note::before { content: '\200b'; } /* 文が空でも、1 行の高さを保つ */
 .btn.warn { background: var(--orange); border-color: var(--orange); color: #fff; font-weight: bold; }
 /* 日付の入力欄: 広く大きくし、二段に折り返さない（添削 A2）。標準のカレンダーの窓の大きさは変えられない */
-input[type='date'] { width: 12em; min-width: 12em; font-size: 16px; padding: 6px 8px; white-space: nowrap; }
+input[type='date'] { width: calc(12em + 18px); min-width: calc(12em + 18px); padding: 0 8px; white-space: nowrap; } /* 18px = 左右の余白と枠 */
+/* 1 行の欄とボタンは、日付の欄の大きさにそろえる（#131）。幅は中身に合わせる。複数行の欄は変えない */
+input:not([type='checkbox']):not([type='radio']), select { box-sizing: border-box; height: var(--control); font-size: 16px; }
+.btn { box-sizing: border-box; min-height: var(--control); font-size: 16px; }
+/* 例外: 表や一覧の行の中・文の横・知らせの帯のボタンは、文の高さに合わせて小さいまま。入力中の行（受け取り・準備の編集）はそろえる */
+table .btn, .tasks .btn, .err .btn, .notice-bar .btn, .btn.small { min-height: 0; font-size: inherit; }
+.pay-form .btn, .task:has(input.name) .btn { min-height: var(--control); font-size: 16px; }
 .warn-line { background: var(--yellow-bg); color: var(--yellow); padding: 4px 8px; border-radius: 3px; }
 .year-switch { display: flex; gap: 10px; align-items: center; margin: 8px 0 4px; }
 table.participation th, table.participation td { text-align: center; padding: 6px 4px; font-size: 16px; }
