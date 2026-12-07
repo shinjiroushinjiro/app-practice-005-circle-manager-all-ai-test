@@ -80,12 +80,16 @@ export function DayTable({ date, onDateChange, reloadKey, onPick, marker, select
   const seq = useRef(0);
 
   // 日付が変わった・なぞれなくなった時は、途中の選びかたも知らせも捨てる（古い日の範囲を、新しい日に入れないため）
-  useEffect(() => {
+  // （描画の中で直す、React の勧める書き方。効果の中で state を変えると、もう 1 回描き直しになる）
+  const scope = `${date}|${selectable}`;
+  const [seenScope, setSeenScope] = useState(scope);
+  if (scope !== seenScope) {
+    setSeenScope(scope);
     setDrag(null);
     setKeys(null);
     setBlocked(null);
     setPicked(null);
-  }, [date, selectable]);
+  }
 
   useEffect(() => {
     const mine = ++seq.current;
