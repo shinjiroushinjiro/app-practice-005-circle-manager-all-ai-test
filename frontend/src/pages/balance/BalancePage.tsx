@@ -489,7 +489,7 @@ function MonthView(p: MonthProps) {
           <b><Money value={b.carryIn} /></b>
         </div>
         <div className="card">
-          収入（会費）
+          収入（受け取り済みの会費）
           <b>{formatYen(b.income)}</b>
         </div>
         <div className="card">
@@ -505,6 +505,13 @@ function MonthView(p: MonthProps) {
           <b><Money value={b.carryOut} strong /></b>
         </div>
       </div>
+      <p className="unpaid-line" role="group" aria-label="まだ受け取っていない会費">
+        まだ受け取っていない会費（未払い）:{' '}
+        <b className={b.unpaidCount > 0 ? 'red' : undefined}>
+          {b.unpaidCount} 人 ＝ {formatYen(b.unpaidAmount)}
+        </b>
+        <span className="gray">　（{formatMonth(b.month)}に出席した人の分。参考の数字で、収入・差額・繰越には入りません。受け取ると、受け取った日の月の収入に入ります）</span>
+      </p>
       <div className="grid2">
         <section className="box" aria-label="支出の一覧">
           <h3>支出の一覧</h3>

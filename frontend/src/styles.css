@@ -173,6 +173,9 @@ table.participation caption { text-align: left; caption-side: bottom; }
 .card { flex: 1; min-width: 120px; border: 1px solid var(--line); border-radius: 4px; padding: 8px; text-align: center; }
 .card b { display: block; font-size: 19px; margin-top: 4px; }
 .card.strong-card { border-color: var(--blue); }
+/* 未払い（参考）。収入・差額・繰越の数字とは別枠（破線）で、入っていない額だと分かるようにする（D-61） */
+.unpaid-line { border: 1px dashed #999; border-radius: 4px; padding: 6px 10px; margin: 0 0 10px; font-size: 14px; }
+.balance-table .ref-col { border-left: 2px dashed #bbb; font-size: 13px; }
 .strong { font-weight: bold; }
 .grid2 { display: grid; grid-template-columns: 3fr 2fr; gap: 14px; margin-top: 10px; }
 .grid2 .box { margin-top: 0; min-width: 0; }

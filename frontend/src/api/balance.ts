@@ -44,6 +44,9 @@ export type MonthBalance = {
   net: number;
   carryOut: number | null;
   expenseByCategory: { category: ExpenseCategory; amount: number }[];
+  /** その月に出席したのにまだ受け取っていない会費（参考。収入・差額・繰越には入らない。D-61） */
+  unpaidCount: number;
+  unpaidAmount: number;
 };
 
 export type YearBalance = {
@@ -55,6 +58,9 @@ export type YearBalance = {
   net: number;
   carryIn: number | null;
   carryOut: number | null;
+  /** 12 か月の未払いの合計（延べの人数と金額。参考。D-61） */
+  unpaidCount: number;
+  unpaidAmount: number;
 };
 
 export type ExpenseInput = { spentOn: string; category: ExpenseCategory; amount: number; memo: string };
