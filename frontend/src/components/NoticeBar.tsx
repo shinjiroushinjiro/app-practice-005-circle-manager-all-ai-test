@@ -149,9 +149,12 @@ export function NoticeBar({ tab, onOpenFees, onOpenActivity, onOpenVenue }: Prop
         </button>
       ))}
       {rows.length > 0 && (
-        <button ref={toggleRef} type="button" className="btn notice-toggle" aria-expanded={listOpen} aria-controls="notice-list" onClick={() => setOpen((o) => !o)}>
-          {listOpen ? '一覧を閉じる ▲' : `一覧（${rows.length} 件）▼`}
-        </button>
+        // 「気をつけること」の下の行（左はし）に置く。カードは、このボタンの下に開く
+        <div className="notice-toggle-row">
+          <button ref={toggleRef} type="button" className="btn notice-toggle" aria-expanded={listOpen} aria-controls="notice-list" onClick={() => setOpen((o) => !o)}>
+            {listOpen ? '一覧を閉じる ▲' : `一覧（${rows.length} 件）▼`}
+          </button>
+        </div>
       )}
       {listOpen && (
         <section id="notice-list" className="notice-list" aria-label="気をつけることの一覧">
