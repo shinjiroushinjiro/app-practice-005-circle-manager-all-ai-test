@@ -332,7 +332,7 @@ export function DayTable({ date, onDateChange, reloadKey, onPick, marker, select
                       : {})}
                   >
                     {marks.map((t) => (
-                      <span key={t.hour} className="dt-line" style={{ left: `${t.left}%` }} aria-hidden="true" />
+                      <span key={t.hour} className={t.hour % 2 === 0 ? 'dt-line even' : 'dt-line'} style={{ left: `${t.left}%` }} aria-hidden="true" />
                     ))}
                     {row.closed.map((c) => (
                       <button

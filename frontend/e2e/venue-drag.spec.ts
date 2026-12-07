@@ -40,6 +40,7 @@ async function pointAt(track: Locator, minutes: number) {
 }
 
 async function dragTo(page: Page, track: Locator, from: number, to: number, release = true) {
+  await track.scrollIntoViewIfNeeded(); // 表が画面の下にある時は、人と同じようにスクロールしてからなぞる
   const a = await pointAt(track, from);
   const b = await pointAt(track, to);
   await page.mouse.move(a.x, a.y);
