@@ -136,6 +136,8 @@ test('書きかけがある時に別の操作をすると確かめ、やめる�
   await note(page).getByText('メモを書く（まだ書いていません）').click();
   await note(page).getByLabel('当日の内容').fill('まだ保存していない長い文');
   await expect(note(page).getByText('保存していない変更があります')).toBeVisible();
+  await expect(note(page).getByRole('button', { name: 'メモを保存' })).toHaveClass(/warn/); // 書きかけの間、保存は橙（#111）
+  await page.screenshot({ path: 'test-results/note-dirty.png', fullPage: true });
 
   page.once('dialog', (d) => void d.dismiss());
   await page.getByRole('button', { name: '＋ 追加' }).click();

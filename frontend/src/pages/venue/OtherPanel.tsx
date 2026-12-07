@@ -9,6 +9,7 @@ import {
   type OtherReservation,
   type Room,
 } from '../../api/reservations';
+import { DirtyNote, saveClass } from '../../components/DirtyNote';
 import { FailureBar } from '../../components/FailureBar';
 import { emptyForm, sameForm, validateReservation, type ReservationErrors, type ReservationForm } from './reservation';
 
@@ -129,6 +130,7 @@ export function OtherPanel({ rooms, item, onChanged, onDirtyChange }: Props) {
       )}
       <h2 className="detail-title">{item ? '他団体の予約の記録' : '他団体の予約を記録'}</h2>
       <p className="gray fee-line">空きを確かめるための記録です（活動・状態・料金はありません）。</p>
+      <DirtyNote dirty={dirty} />
       <div className="inline-fields">
         <div>
           <label htmlFor="other-roomId">部屋（必須）</label>
@@ -170,7 +172,7 @@ export function OtherPanel({ rooms, item, onChanged, onDirtyChange }: Props) {
       />
       {err('label')}
       <div className="actions">
-        <button type="button" className="btn main" disabled={busy || !dirty} onClick={save}>
+        <button type="button" className={saveClass(dirty)} disabled={busy || !dirty} onClick={save}>
           {item ? '保存' : '追加する'}
         </button>
         {item && (
@@ -178,7 +180,6 @@ export function OtherPanel({ rooms, item, onChanged, onDirtyChange }: Props) {
             この記録を消す
           </button>
         )}
-        {dirty && !busy && <span className="yellow">保存していない変更があります</span>}
         {busy && <span className="gray">送っています…</span>}
       </div>
     </>

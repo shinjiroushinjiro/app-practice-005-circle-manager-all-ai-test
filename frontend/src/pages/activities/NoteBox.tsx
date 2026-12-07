@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Activity } from '../../api/activities';
 import { ApiFailure, NETWORK_MESSAGE } from '../../api/client';
 import { deleteNote, getNote, saveNote, type ActivityNote, type NoteInput, type NoteView } from '../../api/notes';
+import { DIRTY_TEXT, saveClass } from '../../components/DirtyNote';
 import { FailureBar } from '../../components/FailureBar';
 import { formatDay } from '../../format';
 import { NOTE_FIELDS, NOTE_LABEL, NOTE_MAX, emptyNote, normalizeNote, sameNote, validateNote, type NoteErrors } from './note';
@@ -175,7 +176,7 @@ export function NoteBox({ activity, reloadSignal, onDirtyChange }: Props) {
             : written
               ? 'メモを開く（書いてあります）'
               : 'メモを書く（まだ書いていません）'}
-          {dirty && <span className="yellow">　保存していない変更があります</span>}
+          {dirty && <span className="dirty-inline">{DIRTY_TEXT}</span>}
         </summary>
         {bar && (
           <FailureBar
@@ -226,7 +227,7 @@ export function NoteBox({ activity, reloadSignal, onDirtyChange }: Props) {
           );
         })}
         <div className="actions">
-          <button type="button" className="btn main" disabled={busy || !dirty} onClick={save}>
+          <button type="button" className={saveClass(dirty)} disabled={busy || !dirty} onClick={save}>
             メモを保存
           </button>{' '}
           {base.version !== null && (

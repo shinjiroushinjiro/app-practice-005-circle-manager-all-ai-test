@@ -14,6 +14,7 @@ import {
   type MemberInput,
   type MemberStatus,
 } from '../../api/members';
+import { DirtyNote, saveClass } from '../../components/DirtyNote';
 import { FailureBar } from '../../components/FailureBar';
 import { formatDate, todayInTokyo } from '../../format';
 import { isLongAbsent, LONG_ABSENCE_DAYS } from './longAbsence';
@@ -267,10 +268,7 @@ export function MembersPage({ active }: { active: boolean }) {
           <>
             <h2>{selection.mode === 'new' ? 'メンバーを追加' : selection.member.name}</h2>
             {/* 書きかけの間は、入力欄の上に出し続ける（確認の窓の前に気づけるように。添削 A4） */}
-            {/* 場所は常に空けておき、出たり消えたりで下の欄がずれないようにする（レビューの指摘） */}
-            <div className={dirty ? 'dirty-note' : 'dirty-note off'} role="status">
-              {dirty && '保存していない変更があります'}
-            </div>
+            <DirtyNote dirty={dirty} />
             <MemberForm
               form={form}
               errors={fieldErrors}
@@ -281,7 +279,7 @@ export function MembersPage({ active }: { active: boolean }) {
               }}
             />
             <div className="actions">
-              <button type="button" className={dirty ? 'btn warn' : 'btn main'} disabled={busy || !dirty} onClick={save}>
+              <button type="button" className={saveClass(dirty)} disabled={busy || !dirty} onClick={save}>
                 {selection.mode === 'new' ? '追加する' : '保存'}
               </button>
               {busy && <span className="gray">送っています…</span>}
