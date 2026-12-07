@@ -85,6 +85,7 @@ class NoticeApiTests {
 		assertThat(items.get(0).get("kind").asString()).isEqualTo("UNPAID_FEES");
 		assertThat(items.get(0).get("month").asString()).isEqualTo(last.toString());
 		assertThat(items.get(0).get("count").asInt()).isEqualTo(1);
+		assertThat(items.get(0).get("amount").asLong()).isEqualTo(3000); // 1 人 × 月会費 3,000 円（D-60）
 
 		// 今月の過ぎた日にも出席があれば、今月も出す（1 日なら過ぎた日が無いので確かめない）
 		if (today.getDayOfMonth() > 1) {
@@ -93,6 +94,7 @@ class NoticeApiTests {
 			assertThat(both.size()).isEqualTo(2);
 			assertThat(both.get(1).get("month").asString()).isEqualTo(thisMonth.toString());
 			assertThat(both.get(1).get("count").asInt()).isEqualTo(2);
+			assertThat(both.get(1).get("amount").asLong()).isEqualTo(6000);
 		}
 	}
 

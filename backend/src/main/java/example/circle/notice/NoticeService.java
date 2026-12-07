@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import example.circle.common.TimeConfig;
+import example.circle.fee.FeeMonth;
 import example.circle.fee.FeeService;
 import example.circle.reservation.ReservationService;
 import example.circle.task.PrepTaskRepository;
@@ -52,9 +53,9 @@ public class NoticeService {
 		}
 		// 先月 → 今月の順（古い未払いを先に）
 		for (YearMonth month : List.of(thisMonth.minusMonths(1), thisMonth)) {
-			int unpaid = fees.month(month, today).unpaidCount();
-			if (unpaid > 0) {
-				items.add(Notices.Item.unpaidFees(month, unpaid));
+			FeeMonth fee = fees.month(month, today);
+			if (fee.unpaidCount() > 0) {
+				items.add(Notices.Item.unpaidFees(month, fee.unpaidCount(), fee.unpaidAmount()));
 			}
 		}
 		// 申請中のままの予約（D-53）。1 つにまとめて、一番早い予約を添える

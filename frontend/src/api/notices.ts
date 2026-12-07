@@ -10,6 +10,7 @@ export type Notice = {
   kind: 'UNPAID_FEES' | 'UPCOMING_PREP' | 'PENDING_RESERVATIONS' | (string & {});
   month: string | null;
   count: number;
+  amount: number | null; // 会費の未払いの合計金額（円。D-60）。ほかの種類は null
   activityId: number | null;
   heldOn: string | null;
   title: string | null;

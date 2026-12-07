@@ -88,6 +88,7 @@ class FeeApiTests {
 		assertThat(fee(m, d)).isEqualTo("NONE");
 		assertThat(fee(m, e)).isEqualTo("NONE");
 		assertThat(m.get("unpaidCount").asInt()).isEqualTo(1);
+		assertThat(m.get("unpaidAmount").asLong()).isEqualTo(3000); // 未払い 1 人 × 月会費 3,000 円（D-60）
 		// マスの中身: B は 7 日欠席・14 日中止・21 日出席・28 日欠席
 		assertThat(row(m, b).get("cells").toString()).isEqualTo("[\"ABSENT\",\"CANCELLED\",\"PRESENT\",\"ABSENT\"]");
 		assertThat(row(m, a).get("payment").get("amount").asInt()).isEqualTo(3000);
@@ -100,6 +101,7 @@ class FeeApiTests {
 		JsonNode m = month(YearMonth.from(today));
 		assertThat(fee(m, b)).isEqualTo("NOT_YET");
 		assertThat(m.get("unpaidCount").asInt()).isZero();
+		assertThat(m.get("unpaidAmount").asLong()).isZero();
 
 		long b2 = member("架空 B2", today.minusYears(1));
 		LocalDate yesterday = today.minusDays(1);

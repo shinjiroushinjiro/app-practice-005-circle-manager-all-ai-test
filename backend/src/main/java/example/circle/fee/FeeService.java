@@ -90,7 +90,8 @@ public class FeeService {
 			}
 			rows.add(new FeeMonth.Row(m.id(), m.name(), m.status(), cells, fee, payment));
 		}
-		return new FeeMonth(month, settings.monthlyFee(), settings.version(), today, days, rows, unpaid);
+		return new FeeMonth(month, settings.monthlyFee(), settings.version(), today, days, rows, unpaid,
+				(long) unpaid * settings.monthlyFee());
 	}
 
 	/**

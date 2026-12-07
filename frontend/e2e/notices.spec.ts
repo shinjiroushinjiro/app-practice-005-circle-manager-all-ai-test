@@ -26,7 +26,7 @@ test('先月の未払いを出し、押すと会費のタブのその月を開�
   await addActivityByApi(request, '架空の読書会', `${lm.month}-10`);
 
   await page.goto('/');
-  const item = bar(page).getByRole('button', { name: `${lm.label}の会費の未払い 1 人` });
+  const item = bar(page).getByRole('button', { name: `${lm.label}の会費の未払い 1 人 ＝ 3,000 円` }); // 合計金額も（添削 B3）
   await expect(item).toBeVisible();
   await page.screenshot({ path: 'test-results/notice-bar.png', fullPage: true });
 
@@ -97,6 +97,7 @@ test('知らない種類の知らせは出さない', async ({ page }) => {
   await page.goto('/');
   await expect(bar(page).getByRole('button')).toHaveCount(1);
   await expect(bar(page)).toContainText('2026 年 11 月の会費の未払い 2 人');
+  await expect(bar(page)).not.toContainText('円'); // 金額が返らなくても、壊れずに人数だけ出す
 });
 
 test('読み直しに失敗しても、前に読んだ知らせは消さない', async ({ page, request }) => {
