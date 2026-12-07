@@ -42,6 +42,8 @@ class SummaryApiTests {
 		jdbc.sql("DELETE FROM expenses").update();
 		jdbc.sql("DELETE FROM opening_balance").update();
 		jdbc.sql("DELETE FROM fee_payments").update();
+		jdbc.sql("DELETE FROM attendances").update();
+		jdbc.sql("DELETE FROM activities").update();
 		jdbc.sql("DELETE FROM members").update();
 	}
 
@@ -99,6 +101,30 @@ class SummaryApiTests {
 		assertThat(month("2026-05").get("income").asLong()).isZero();
 		assertThat(month("2026-06").get("income").asLong()).isEqualTo(3_000);
 		assertThat(month("2026-06").get("carryOut").asLong()).isEqualTo(3_000);
+	}
+
+	@Test
+	void 未払いは参考の数字で_収入_差額_繰越には入れない_D61() {
+		register("2026-01", 0);
+		long paid = member("架空 払った人");
+		member("架空 未払いの人");
+		activity("2026-03-07"); // 2 人とも出席（日が過ぎている）
+		payment(paid, "2026-03", "2026-03-10");
+
+		JsonNode m = month("2026-03");
+		assertThat(m.get("unpaidCount").asInt()).isEqualTo(1);
+		assertThat(m.get("unpaidAmount").asLong()).isEqualTo(3_000); // 1 人 × 月会費
+		assertThat(m.get("income").asLong()).isEqualTo(3_000); // 受け取った分だけ
+		assertThat(m.get("net").asLong()).isEqualTo(3_000);
+		assertThat(m.get("carryOut").asLong()).isEqualTo(3_000);
+		assertThat(month("2026-04").get("unpaidCount").asInt()).isZero();
+		assertThat(month("2026-04").get("carryIn").asLong()).isEqualTo(3_000);
+
+		JsonNode y = year(2026);
+		assertThat(y.get("unpaidCount").asInt()).isEqualTo(1);
+		assertThat(y.get("unpaidAmount").asLong()).isEqualTo(3_000);
+		assertThat(y.get("income").asLong()).isEqualTo(3_000);
+		assertThat(y.get("months").get(2).get("unpaidAmount").asLong()).isEqualTo(3_000);
 	}
 
 	@Test
@@ -191,6 +217,11 @@ class SummaryApiTests {
 		b.put("category", category);
 		b.put("amount", amount);
 		assertThat(post("/api/expenses", b)).hasStatus(201);
+	}
+
+	private void activity(String heldOn) {
+		assertThat(post("/api/activities", Map.of("heldOn", heldOn, "startTime", "19:00", "endTime", "21:00", "category",
+				"READING", "title", "架空の読書会", "content", ""))).hasStatus(201);
 	}
 
 	private long member(String name) {

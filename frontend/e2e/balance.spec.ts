@@ -93,6 +93,38 @@ test('会費の記録は、受け取った日の月の収入に入る（会費�
   await expect(balance(page).getByRole('region', { name: '区分ごとの内訳' })).toContainText('月会費（収入）');
 });
 
+test('まだ受け取っていない会費（未払い）は、別枠に出し、収入・繰越には入れない。受け取ると収入に移る（D-61）', async ({ page, request }) => {
+  const day = dayFromToday(-1); // 昨日の活動 = 日が過ぎたので、出席した人は未払いになる（D-6）
+  const month = day.slice(0, 7);
+  await registerOpeningByApi(request, month, 10_000);
+  const member = await addMemberByApi(request, '架空 未払野', dayFromToday(-90));
+  await addActivityByApi(request, '架空の読書会', day);
+  await openBalance(page);
+  if (month !== thisMonth()) await balance(page).getByRole('button', { name: '前の月' }).click();
+
+  const unpaid = balance(page).getByLabel('まだ受け取っていない会費');
+  await expect(unpaid).toContainText('1 人 ＝ 3,000 円');
+  await expect(card(page, '収入')).toContainText('0 円'); // 受け取った分だけ
+  await expect(card(page, '翌月への繰越')).toContainText('10,000 円'); // 未払いは繰越に入らない
+  await page.screenshot({ path: 'test-results/balance-unpaid.png', fullPage: true });
+
+  // 年の表にも出る（参考の列）
+  await balance(page).getByRole('button', { name: '年の収支（1〜12 月）' }).click();
+  await expect(balance(page).getByRole('columnheader', { name: '（参考）未払いの会費' })).toBeVisible();
+  await expect(balance(page).getByRole('row', { name: /年の合計/ })).toContainText('1 人 3,000 円');
+  await page.screenshot({ path: 'test-results/balance-year-unpaid.png', fullPage: true });
+
+  // 受け取りを記録すると、未払いが 0 になり、収入に入る（受け取った日 = 今日）
+  const paid = await request.post('/api/fees/payments', {
+    data: { memberId: member, targetMonth: month, receivedOn: today(), feeVersion: 0 },
+  });
+  expect(paid.status()).toBe(201);
+  await page.reload();
+  await page.getByRole('tab', { name: '収支' }).click();
+  if (month !== thisMonth()) await balance(page).getByRole('button', { name: '前の月' }).click();
+  await expect(balance(page).getByLabel('まだ受け取っていない会費')).toContainText('0 人 ＝ 0 円');
+});
+
 test('入力の間違いは、保存の前に理由を出す。初期残高の月より前の日付は入れられない（D-11）', async ({ page, request }) => {
   await registerOpeningByApi(request, thisMonth(), 0);
   await openBalance(page);

@@ -31,6 +31,7 @@ export function YearView({ data, onOpenMonth }: Props) {
             <th scope="col" className="num">支出</th>
             <th scope="col" className="num">その月の差額</th>
             <th scope="col" className="num">翌月への繰越</th>
+            <th scope="col" className="num ref-col">（参考）未払いの会費</th>
           </tr>
         </thead>
         <tbody>
@@ -46,6 +47,7 @@ export function YearView({ data, onOpenMonth }: Props) {
               <td className="num">{formatYen(m.expense)}</td>
               <td className="num"><Money value={m.net} /></td>
               <td className="num"><Money value={m.carryOut} strong /></td>
+              <td className="num ref-col">{m.unpaidCount === 0 ? <span className="gray">—</span> : <span className="red">{m.unpaidCount} 人 {formatYen(m.unpaidAmount)}</span>}</td>
             </tr>
           ))}
         </tbody>
@@ -57,10 +59,11 @@ export function YearView({ data, onOpenMonth }: Props) {
             <td className="num">{formatYen(data.expense)}</td>
             <td className="num"><Money value={data.net} /></td>
             <td className="num"><Money value={data.carryOut} strong /></td>
+            <td className="num ref-col">{data.unpaidCount === 0 ? <span className="gray">—</span> : <span className="red">{data.unpaidCount} 人 {formatYen(data.unpaidAmount)}</span>}</td>
           </tr>
         </tfoot>
       </table>
-      <p className="note">差額 = 収入 − 支出。繰越 = 前月からの繰越 + 差額。会費は受け取った日の月の収入に入ります。</p>
+      <p className="note">差額 = 収入 − 支出。繰越 = 前月からの繰越 + 差額。会費は受け取った日の月の収入に入ります。「未払いの会費」は、その月に出席したのにまだ受け取っていない分（延べの人数）で、参考の数字です。収入・差額・繰越には入りません。</p>
     </>
   );
 }
