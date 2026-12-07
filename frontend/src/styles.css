@@ -136,6 +136,15 @@ table.participation caption { text-align: left; caption-side: bottom; }
 .notice-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 6px 16px; background: #fff; border-bottom: 1px solid var(--line); font-size: 14px; }
 .notice { border: 1px solid var(--red); background: var(--red-bg); color: inherit; border-radius: 4px; padding: 2px 10px; }
 .notice:hover { text-decoration: underline; }
+.room-tag { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.room-dot { display: inline-block; width: 12px; height: 12px; border-radius: 3px; flex: none; }
+.room-picked { margin-top: 4px; font-size: 14px; }
+.notice-toggle { margin-left: auto; }
+.notice-list { flex-basis: 100%; border: 1px solid var(--line); border-radius: 6px; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); padding: 6px; }
+.notice-list ul { list-style: none; margin: 0; padding: 0; }
+.notice-row { display: block; width: 100%; text-align: left; font-size: 15px; padding: 8px 10px; margin: 0; border: 0; border-bottom: 1px solid var(--line); background: #fff; color: inherit; }
+.notice-list li:last-child .notice-row { border-bottom: 0; }
+.notice-row:hover { background: var(--red-bg); text-decoration: underline; }
 
 /* 会費の月の表（#38）。未払いの行は薄い赤。色だけでなく「未払い」の文でも伝える */
 .fee-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }

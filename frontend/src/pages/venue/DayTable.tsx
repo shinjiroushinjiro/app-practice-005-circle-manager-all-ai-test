@@ -12,6 +12,7 @@ import {
   type OtherReservation,
   type Reservation,
 } from '../../api/reservations';
+import { RoomTag, roomColor } from '../../components/RoomTag';
 import { formatDay, shiftDay, todayInTokyo } from '../../format';
 import {
   STEP,
@@ -308,8 +309,8 @@ export function DayTable({ date, onDateChange, reloadKey, onPick, marker, select
               const trackHeight = Math.max(MIN_TRACK, 4 + laneCount * LANE_HEIGHT);
               return (
                 <li key={row.room.id} className="dt-row" aria-label={`${row.room.name}（${row.room.capacity} 名）`}>
-                  <div className="dt-name">
-                    {row.room.name}
+                  <div className="dt-name" style={{ borderLeft: `5px solid ${roomColor(row.room.name)}`, paddingLeft: 6 }}>
+                    <RoomTag name={row.room.name} />
                     <small>{row.room.capacity} 名</small>
                   </div>
                   <div

@@ -1,6 +1,7 @@
 // 会場タブの左: 月の一覧（案 A。活動・メンバーのタブと同じ形）。
 // 自分たちの予約・他団体の予約・施設の利用不可日を、日付と時刻の順に 1 つの一覧に並べる（#68・#72）。
 import { hhmm } from '../../api/activities';
+import { RoomTag } from '../../components/RoomTag';
 import { formatDay, formatYen } from '../../format';
 import { STATUS_LABEL, entryKey, isActive, type Entry } from './reservation';
 
@@ -18,7 +19,7 @@ function Line({ entry }: { entry: Entry }) {
     return (
       <>
         <span className="item-title">
-          {formatDay(r.reservedOn)} {hhmm(r.startTime)}〜{hhmm(r.endTime)} {r.roomName}
+          {formatDay(r.reservedOn)} {hhmm(r.startTime)}〜{hhmm(r.endTime)} <RoomTag name={r.roomName} />
         </span>
         <small>
           {r.activityTitle}・<span className={`status status-${r.status}`}>{STATUS_LABEL[r.status]}</span>・
@@ -32,7 +33,7 @@ function Line({ entry }: { entry: Entry }) {
     return (
       <>
         <span className="item-title">
-          {formatDay(o.reservedOn)} {hhmm(o.startTime)}〜{hhmm(o.endTime)} {o.roomName}
+          {formatDay(o.reservedOn)} {hhmm(o.startTime)}〜{hhmm(o.endTime)} <RoomTag name={o.roomName} />
         </span>
         <small>
           <span className="status status-OTHER">他団体</span>
@@ -45,7 +46,7 @@ function Line({ entry }: { entry: Entry }) {
   return (
     <>
       <span className="item-title">
-        {formatDay(c.closedOn)} 終日 {c.roomName ?? '全部の部屋'}
+        {formatDay(c.closedOn)} 終日 {c.roomName === null ? '全部の部屋' : <RoomTag name={c.roomName} />}
       </span>
       <small>
         <span className="status status-CLOSED">利用不可</span>
