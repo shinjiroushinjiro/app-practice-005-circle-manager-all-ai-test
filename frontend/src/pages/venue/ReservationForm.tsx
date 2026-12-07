@@ -1,6 +1,7 @@
 // 予約の入力欄（登録と、直す時で同じ）。#68
 import { hhmm, type Activity } from '../../api/activities';
 import type { Room } from '../../api/reservations';
+import { RoomTag } from '../../components/RoomTag';
 import { formatDay, formatYen } from '../../format';
 import { feeFor, type ReservationErrors, type ReservationForm as Form } from './reservation';
 
@@ -78,6 +79,11 @@ export function ReservationForm({
               </option>
             ))}
           </select>
+          {room && (
+            <div className="room-picked">
+              <RoomTag name={room.name} />
+            </div>
+          )}
           <FieldError id="res-roomId-err" message={errors.roomId} />
         </div>
         <div>

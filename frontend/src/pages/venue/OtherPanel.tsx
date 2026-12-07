@@ -10,6 +10,7 @@ import {
   type Room,
 } from '../../api/reservations';
 import { DirtyNote, saveClass } from '../../components/DirtyNote';
+import { RoomTag } from '../../components/RoomTag';
 import { FailureBar } from '../../components/FailureBar';
 import { emptyForm, sameForm, validateReservation, type ReservationErrors, type ReservationForm } from './reservation';
 
@@ -57,6 +58,7 @@ export function OtherPanel({ fill, rooms, item, onChanged, onDirtyChange }: Prop
     setForm((f) => ({ ...f, roomId: String(fill.roomId), reservedOn: fill.reservedOn, startTime: fill.startTime, endTime: fill.endTime }));
   }, [fill]);
 
+  const pickedRoom = rooms.find((r) => String(r.id) === form.roomId);
   const dirty = !sameForm(form, base.form) || label !== base.label;
   useEffect(() => {
     onDirtyChange(dirty);
@@ -156,6 +158,11 @@ export function OtherPanel({ fill, rooms, item, onChanged, onDirtyChange }: Prop
               </option>
             ))}
           </select>
+          {pickedRoom && (
+            <div className="room-picked">
+              <RoomTag name={pickedRoom.name} />
+            </div>
+          )}
           {err('roomId')}
         </div>
         <div>

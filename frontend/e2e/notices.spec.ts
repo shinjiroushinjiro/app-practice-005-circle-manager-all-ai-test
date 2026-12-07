@@ -44,6 +44,49 @@ test('先月の未払いを出し、押すと会費のタブのその月を開�
   await expect(bar(page)).toContainText('今はありません');
 });
 
+test('「一覧」を押すとカードが開き、知らせが縦に並ぶ。行を押すと移り、Esc・もう一度押すと閉じる（確認の依頼）', async ({ page, request }) => {
+  const lm = lastMonth();
+  await addMemberByApi(request, '架空 出田', dayFromToday(-90));
+  await addActivityByApi(request, '架空の読書会', `${lm.month}-10`);
+  const soon = await addActivityByApi(request, '架空の次の読書会', dayFromToday(3));
+  const rooms = (await (await request.get('/api/rooms')).json()) as { id: number }[];
+  const res = await request.post('/api/reservations', {
+    data: { activityId: soon, roomId: rooms[0]?.id, reservedOn: dayFromToday(3), startTime: '19:00', endTime: '21:00' },
+  });
+  expect(res.status()).toBe(201);
+
+  await page.goto('/');
+  const toggle = bar(page).getByRole('button', { name: /^一覧/ }); // 開くと「一覧を閉じる」に変わる
+  await expect(toggle).toContainText('一覧（2 件）');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(bar(page).getByRole('region', { name: '気をつけることの一覧' })).toHaveCount(0);
+
+  await toggle.click();
+  const card = bar(page).getByRole('region', { name: '気をつけることの一覧' });
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(card.getByRole('listitem')).toHaveCount(2);
+  await expect(card).toContainText(`${lm.label}の会費の未払い 1 人 ＝ 3,000 円`);
+  await expect(card).toContainText('申請中の予約 1 件');
+  await page.screenshot({ path: 'test-results/notice-list.png', fullPage: true });
+
+  // Esc で閉じる
+  await page.keyboard.press('Escape');
+  await expect(card).toHaveCount(0);
+  await expect(toggle).toBeFocused(); // キーボードの位置が、ページの先頭へ飛ばない
+
+  // 開いたまま別のタブへ移っても、カードは残らない
+  await toggle.click();
+  await expect(card).toBeVisible();
+  await page.getByRole('tab', { name: 'メンバー' }).click();
+  await expect(card).toHaveCount(0);
+
+  // もう一度開き、行を押すと、帯と同じ所へ移って閉じる
+  await toggle.click();
+  await card.getByRole('button', { name: /会費の未払い/ }).click();
+  await expect(page.getByRole('tab', { name: '会費' })).toHaveAttribute('aria-selected', 'true');
+  await expect(card).toHaveCount(0);
+});
+
 test('他の画面で記録されたら、タブを移った時に帯を読み直す', async ({ page, request }) => {
   const lm = lastMonth();
   const id = await addMemberByApi(request, '架空 出田', dayFromToday(-90));
@@ -95,7 +138,9 @@ test('知らない種類の知らせは出さない', async ({ page }) => {
     }),
   );
   await page.goto('/');
-  await expect(bar(page).getByRole('button')).toHaveCount(1);
+  // 知らせの 1 つ + 「一覧」のボタン。知らない種類は、帯にも、一覧の件数にも入らない
+  await expect(bar(page).getByRole('button')).toHaveCount(2);
+  await expect(bar(page).getByRole('button', { name: /^一覧/ })).toContainText('一覧（1 件）');
   await expect(bar(page)).toContainText('2026 年 11 月の会費の未払い 2 人');
   await expect(bar(page)).not.toContainText('円'); // 金額が返らなくても、壊れずに人数だけ出す
 });
