@@ -133,9 +133,9 @@ for (const width of WIDTHS) test(`全部の画面の写真を撮る（幅 ${widt
   await shot(page, '6b2-会場-確定した予約（経費に入れる）');
   await venueList.getByRole('button', { name: '＋ 追加' }).click();
   await shot(page, '6c-会場-追加の欄');
-  await page.getByRole('region', { name: '予約の詳細' }).getByLabel('他団体の予約').check();
+  await page.getByRole('region', { name: '予約の詳細' }).getByRole('button', { name: '他団体の予約', exact: true }).click();
   await shot(page, '6d-会場-他団体の追加');
-  await page.getByRole('region', { name: '予約の詳細' }).getByLabel('施設の利用不可日').check();
+  await page.getByRole('region', { name: '予約の詳細' }).getByRole('button', { name: '施設の利用不可日', exact: true }).click();
   await shot(page, '6e-会場-利用不可日の追加');
   await venueList.getByRole('button', { name: /利用不可/ }).click();
   await expect(page.getByTestId('day-table').getByRole('listitem')).toHaveCount(4);

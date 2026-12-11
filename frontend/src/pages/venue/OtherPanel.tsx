@@ -144,7 +144,7 @@ export function OtherPanel({ fill, rooms, item, onChanged, onDirtyChange }: Prop
           disabled={busy}
         />
       )}
-      <h2 className="detail-title">{item ? '他団体の予約の記録' : '他団体の予約を記録'}</h2>
+      {item && <h2 className="detail-title">他団体の予約の記録</h2>}
       <p className="gray fee-line">空きを確かめるための記録です（活動・状態・料金はありません）。</p>
       <DirtyNote dirty={dirty} />
       <div className="inline-fields">

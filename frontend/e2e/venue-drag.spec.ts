@@ -191,7 +191,7 @@ test('他団体の予約を入れる欄でも、表をなぞって時間が入�
   // 他団体の予約を追加する欄（書きかけがあるので、移る前の確かめに「移る」と答える）
   page.once('dialog', (d) => void d.accept());
   await list(page).getByRole('button', { name: '＋ 追加' }).click();
-  await detail(page).getByLabel('他団体の予約').check();
+  await detail(page).getByRole('button', { name: '他団体の予約', exact: true }).click();
   await dragTo(page, room1(page), at(9), at(10));
   await expect(detail(page).getByLabel('部屋（必須）')).toHaveValue(String(room));
   await expect(detail(page).getByLabel('開始（15 分ごと）')).toHaveValue('09:00');

@@ -1,5 +1,5 @@
 // 会場予約 その 2（R-3 他団体の予約・R-4 施設の利用不可日、D-43・D-44、#72）を、本物の画面 → API → テスト専用の DB の道で確かめる。団体名・理由はすべて架空。
-import type { Page } from '@playwright/test';
+import type { Dialog, Page } from '@playwright/test';
 import { dayFromToday, expect, resetDb, test } from './fixtures';
 
 const NETWORK = 'サーバーにつながりませんでした';
@@ -14,7 +14,7 @@ const openVenue = (page: Page) => page.getByRole('tab', { name: '会場' }).clic
 
 async function startAdd(page: Page, kind: '他団体の予約' | '施設の利用不可日') {
   await list(page).getByRole('button', { name: '＋ 追加' }).click();
-  await detail(page).getByLabel(kind).check();
+  await detail(page).getByRole('button', { name: kind, exact: true }).click();
 }
 
 async function addOther(page: Page, opts: { room?: string; start: string; end: string; label?: string; day?: string }) {
@@ -182,13 +182,34 @@ test('書きかけの時に追加の種類を切り替えると確かめ、や�
   await startAdd(page, '他団体の予約');
   await detail(page).getByLabel(/^団体名・メモ/).fill('架空の囲碁クラブ');
 
-  page.once('dialog', (d) => void d.dismiss());
-  await detail(page).getByLabel('施設の利用不可日').click(); // やめたので、切り替わらない（check() は切り替わりを待つので使わない）
+  const kind = (name: string) => detail(page).getByRole('button', { name, exact: true });
+
+  // 選択中のボタンをもう一度押しても、確認は出ず、書いた内容は残る
+  let asked = 0;
+  const count = (d: Dialog) => {
+    asked += 1;
+    void d.dismiss();
+  };
+  page.on('dialog', count);
+  await kind('他団体の予約').click();
   await expect(detail(page).getByLabel(/^団体名・メモ/)).toHaveValue('架空の囲碁クラブ');
-  await expect(detail(page).getByLabel('他団体の予約')).toBeChecked();
+  expect(asked).toBe(0);
+  page.off('dialog', count);
+
+  page.once('dialog', (d) => void d.dismiss());
+  await kind('施設の利用不可日').click(); // やめたので、切り替わらない
+  await expect(detail(page).getByLabel(/^団体名・メモ/)).toHaveValue('架空の囲碁クラブ');
+  await expect(kind('他団体の予約')).toHaveAttribute('aria-pressed', 'true');
 
   page.once('dialog', (d) => void d.accept());
-  await detail(page).getByLabel('施設の利用不可日').check();
+  await kind('施設の利用不可日').click();
+  await expect(kind('施設の利用不可日')).toHaveAttribute('aria-pressed', 'true');
+  // 見出しは「追加するもの」の上に 1 つだけ出る
+  await expect(detail(page).getByRole('heading', { name: '施設の利用不可日を記録' })).toHaveCount(1);
+  const title = await detail(page).getByRole('heading', { name: '施設の利用不可日を記録' }).boundingBox();
+  const buttons = await kind('施設の利用不可日').boundingBox();
+  expect(title!.y).toBeLessThan(buttons!.y);
+  expect(buttons!.height).toBe(36);
   await expect(detail(page).getByLabel('日付（必須）')).toBeVisible();
   await expect(detail(page).getByLabel(/^団体名・メモ/)).toHaveCount(0);
 });

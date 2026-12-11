@@ -72,9 +72,9 @@ tr.absent-row { background: var(--red-bg); }
 .status-CONFIRMED { color: var(--blue); }
 .status-REJECTED, .status-CANCELLED, .status-OTHER { color: var(--gray); }
 .status-CLOSED { color: #b3261e; }
-fieldset.kinds { border: 1px solid var(--line); margin: 0 0 10px; padding: 4px 10px 6px; display: flex; gap: 16px; flex-wrap: wrap; }
-fieldset.kinds label { margin: 0; }
-fieldset.kinds legend { font-size: 12px; color: var(--gray); padding: 0 4px; }
+/* 追加する種類の切り替え。ボタン形で、選んでいるものは青の塗りつぶし（#141） */
+fieldset.kinds { border: 0; margin: 0 0 12px; padding: 0; display: flex; gap: 8px; flex-wrap: wrap; }
+fieldset.kinds legend { font-size: 13px; color: #555; padding: 0; margin-bottom: 5px; }
 .note.warn { background: #fff6dd; border-left: 4px solid #d9a400; padding: 6px 10px; }
 .fee-line { margin: 4px 0 8px; }
 ul.plain { list-style: none; margin: 0 0 8px; padding: 0; }
