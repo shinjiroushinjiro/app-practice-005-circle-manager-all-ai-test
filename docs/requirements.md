@@ -437,7 +437,7 @@ erDiagram
 | 画面 | React / React DOM | 19.3.1 | 003・004 で使い慣れている |
 | 画面 | Vite / @vitejs/plugin-react | 8.4.1 / 6.3.1 | 開発用サーバーとビルド |
 | 画面 | TypeScript | 7.0.2 | 型で間違いに早く気づける |
-| 画面 | oxlint | 1.96.0 | 書き方のチェック（lint） |
+| 画面 | oxlint | 1.97.0（2026-12-11 に Dependabot で更新） | 書き方のチェック（lint） |
 | API | Spring Boot | 4.2.0 | 入力のチェックと計算（未払い・収支）を、画面とは別の所で確実にする |
 | API | Gradle | 9.9.3 | ビルド |
 | API | SpotBugs（Gradle プラグイン） | 6.5.15 | バグになりやすい書き方を探す |
