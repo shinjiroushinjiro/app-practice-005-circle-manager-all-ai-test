@@ -5,6 +5,7 @@ import { createClosedDay, deleteClosedDay, type ClosedDay, type Room } from '../
 import { DirtyNote, saveClass } from '../../components/DirtyNote';
 import { FailureBar } from '../../components/FailureBar';
 import { formatDay } from '../../format';
+import { useShown } from './useShown';
 
 export const REASON_MAX = 50;
 
@@ -14,12 +15,15 @@ type Props = {
   item: ClosedDay | null;
   /** 記録・消した後（一覧を読み直し、結果を選ぶ）。消した時は null */
   onChanged: (saved: ClosedDay | null) => void;
+  /** 返事の前に別の欄へ移っていた時（画面は戻さない）。失敗なら error、消したなら deletedId を渡す */
+  onAway: (error: unknown, deletedId?: number) => void;
   onDirtyChange: (dirty: boolean) => void;
 };
 
 type Errors = { roomId?: string; closedOn?: string; reason?: string };
 
-export function ClosedPanel({ rooms, item, onChanged, onDirtyChange }: Props) {
+export function ClosedPanel({ rooms, item, onChanged, onAway, onDirtyChange }: Props) {
+  const shown = useShown();
   const [roomId, setRoomId] = useState(''); // 空は、全部の部屋
   const [closedOn, setClosedOn] = useState('');
   const [reason, setReason] = useState('');
@@ -40,7 +44,9 @@ export function ClosedPanel({ rooms, item, onChanged, onDirtyChange }: Props) {
     try {
       await task();
     } catch (e) {
-      if (e instanceof ApiFailure && e.kind === 'validation' && (e.fieldErrors.roomId || e.fieldErrors.closedOn || e.fieldErrors.reason)) {
+      if (!shown.current) {
+        onAway(e);
+      } else if (e instanceof ApiFailure && e.kind === 'validation' && (e.fieldErrors.roomId || e.fieldErrors.closedOn || e.fieldErrors.reason)) {
         setErrors({ roomId: e.fieldErrors.roomId, closedOn: e.fieldErrors.closedOn, reason: e.fieldErrors.reason });
       } else {
         const stale = e instanceof ApiFailure && (e.kind === 'stale' || e.kind === 'notFound');
@@ -58,7 +64,9 @@ export function ClosedPanel({ rooms, item, onChanged, onDirtyChange }: Props) {
     setErrors(found);
     if (Object.keys(found).length > 0) return;
     void run(async () => {
-      onChanged(await createClosedDay({ roomId: roomId === '' ? null : Number(roomId), closedOn, reason }));
+      const saved = await createClosedDay({ roomId: roomId === '' ? null : Number(roomId), closedOn, reason });
+      if (shown.current) onChanged(saved);
+      else onAway(null);
     });
   }
 
@@ -66,7 +74,8 @@ export function ClosedPanel({ rooms, item, onChanged, onDirtyChange }: Props) {
     if (!item || !window.confirm('この利用不可日の記録を消します。元には戻せません。')) return;
     void run(async () => {
       await deleteClosedDay(item.id, item.version);
-      onChanged(null);
+      if (shown.current) onChanged(null);
+      else onAway(null, item.id);
     });
   }
 
