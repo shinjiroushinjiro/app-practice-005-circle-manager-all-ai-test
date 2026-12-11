@@ -269,10 +269,10 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
    * 返事の前に別の欄へ移っていた時: 画面は戻さず、一覧を読み直す。失敗は知らせる。
    * 同じ記録を開き直していた時だけ（書きかけが無ければ）、返ってきた内容に新しくする。
    */
-  function repliedAway(error: unknown, change?: AwayChange) {
+  function repliedAway(error: unknown, change?: AwayChange, what = '予約') {
     setReloadCount((n) => n + 1);
     if (error) {
-      setBar({ message: awayMessage(error), reload: false });
+      setBar({ message: awayMessage(error, what), reload: false });
       return;
     }
     const { selection: now, dirty: writing } = latest.current;
@@ -295,12 +295,16 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
     setDone(null);
     setBar(null);
     const view = viewSeq.current;
+    const what =
+      selection.mode === 'edit'
+        ? `${formatDay(selection.reservation.reservedOn)} ${selection.reservation.roomName} の予約`
+        : `${formatDay(form.reservedOn)} の予約`;
     const stayed = () => viewSeq.current === view;
     try {
       await task(stayed);
     } catch (e) {
       if (!stayed()) {
-        repliedAway(e);
+        repliedAway(e, undefined, what);
       } else if (e instanceof ApiFailure && e.kind === 'validation') {
         const next: ReservationErrors = {};
         for (const k of ['roomId', 'reservedOn', 'startTime', 'endTime'] as const) {
@@ -553,7 +557,7 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
             fill={otherFill}
             onDirtyChange={onPanelDirty}
             onChanged={(saved) => panelChanged(saved ? { kind: 'other', item: saved } : null)}
-            onAway={(error, change) => repliedAway(error, change && { kind: 'other', ...change })}
+            onAway={(error, change, what) => repliedAway(error, change && { kind: 'other', ...change }, what)}
           />
         )}
         {selection.mode === 'closed' && (
@@ -563,7 +567,7 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
             item={selection.item}
             onDirtyChange={onPanelDirty}
             onChanged={(saved) => panelChanged(saved ? { kind: 'closed', item: saved } : null)}
-            onAway={(error, deletedId) => repliedAway(error, deletedId ? { kind: 'closed', id: deletedId } : undefined)}
+            onAway={(error, deletedId, what) => repliedAway(error, deletedId ? { kind: 'closed', id: deletedId } : undefined, what)}
           />
         )}
         {(selection.mode === 'new' || selection.mode === 'edit') && (

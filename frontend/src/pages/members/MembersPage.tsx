@@ -153,13 +153,14 @@ export function MembersPage({ active }: { active: boolean }) {
     setBusy(true);
     setDone(null);
     const view = viewSeq.current;
+    const what = selection.mode === 'edit' ? selection.member.name : form.name.trim();
     const stayed = () => viewSeq.current === view;
     try {
       await task(stayed);
     } catch (e) {
       if (stayed()) showFailure(e);
       else if (sends) {
-        setBar({ message: awayMessage(e) });
+        setBar({ message: awayMessage(e, what) });
         void reloadList();
       }
     } finally {

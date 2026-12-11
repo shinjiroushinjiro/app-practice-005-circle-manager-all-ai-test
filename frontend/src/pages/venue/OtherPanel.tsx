@@ -12,6 +12,7 @@ import {
 import { DirtyNote, saveClass } from '../../components/DirtyNote';
 import { RoomTag } from '../../components/RoomTag';
 import { FailureBar } from '../../components/FailureBar';
+import { formatDay } from '../../format';
 import { emptyForm, sameForm, validateReservation, type ReservationErrors, type ReservationForm } from './reservation';
 import { useShown } from './useShown';
 
@@ -29,7 +30,7 @@ type Props = {
   /** 保存・消した後（一覧を読み直し、結果を選ぶ）。消した時は null */
   onChanged: (saved: OtherReservation | null) => void;
   /** 返事の前に別の欄へ移っていた時（画面は戻さない）。失敗なら error、直した・消したなら change を渡す */
-  onAway: (error: unknown, change?: { id: number; saved: OtherReservation | null }) => void;
+  onAway: (error: unknown, change?: { id: number; saved: OtherReservation | null }, what?: string) => void;
   /** 書きかけがあるか（親が、移る前に確かめるために読む） */
   onDirtyChange: (dirty: boolean) => void;
 };
@@ -92,7 +93,7 @@ export function OtherPanel({ fill, rooms, item, onChanged, onAway, onDirtyChange
       await task();
     } catch (e) {
       if (shown.current) fail(e);
-      else onAway(e);
+      else onAway(e, undefined, `${formatDay(item?.reservedOn ?? form.reservedOn)} の他団体の予約`);
     } finally {
       setBusy(false);
     }

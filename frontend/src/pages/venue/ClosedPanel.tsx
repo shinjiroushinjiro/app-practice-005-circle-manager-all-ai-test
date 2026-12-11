@@ -16,7 +16,7 @@ type Props = {
   /** 記録・消した後（一覧を読み直し、結果を選ぶ）。消した時は null */
   onChanged: (saved: ClosedDay | null) => void;
   /** 返事の前に別の欄へ移っていた時（画面は戻さない）。失敗なら error、消したなら deletedId を渡す */
-  onAway: (error: unknown, deletedId?: number) => void;
+  onAway: (error: unknown, deletedId?: number, what?: string) => void;
   onDirtyChange: (dirty: boolean) => void;
 };
 
@@ -45,7 +45,7 @@ export function ClosedPanel({ rooms, item, onChanged, onAway, onDirtyChange }: P
       await task();
     } catch (e) {
       if (!shown.current) {
-        onAway(e);
+        onAway(e, undefined, `${formatDay(item?.closedOn ?? closedOn)} の利用不可日`);
       } else if (e instanceof ApiFailure && e.kind === 'validation' && (e.fieldErrors.roomId || e.fieldErrors.closedOn || e.fieldErrors.reason)) {
         setErrors({ roomId: e.fieldErrors.roomId, closedOn: e.fieldErrors.closedOn, reason: e.fieldErrors.reason });
       } else {

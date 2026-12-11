@@ -21,7 +21,7 @@ import { awayMessage } from '../../components/awayMessage';
 import { DirtyNote, saveClass } from '../../components/DirtyNote';
 import { FailureBar } from '../../components/FailureBar';
 import { canPay, type Paying } from '../../components/PayForm';
-import { formatMonth, formatYen, monthOf, shiftMonth, todayInTokyo } from '../../format';
+import { formatDay, formatMonth, formatYen,monthOf, shiftMonth, todayInTokyo } from '../../format';
 import { validateReceivedOn } from '../fees/validate';
 import { ActivityForm } from './ActivityForm';
 import { ActivityList } from './ActivityList';
@@ -151,7 +151,11 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
   // 移った後に届いた失敗。帯（bar）と分けるのは、移った先の読み込みが終わる時に帯を消すので
-  const [awayError, setAwayError] = useState<string | null>(null);
+  const [awayErrors, setAwayErrors] = useState<string[]>([]); // 2 つ重なっても、両方残す
+  const addAwayError = (message: string) => setAwayErrors((list) => [...list, message]);
+  // これから見る活動の id（追加の欄は null）。準備・メモの箱が、移ったかを見分ける
+  const headingTo = useRef<number | null>(null);
+  const isLeaving = (id: number) => headingTo.current !== id;
 
   // 一覧は、いつ始めても今の月で読み、最後に始めた分の結果だけを入れる（#22 と同じ守り）
   const monthRef = useRef(month);
@@ -233,7 +237,8 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
     userChose.current = true; // 開いた時の自動の選択を、後から重ねない
     setTaskReload((n) => n + 1);
     viewSeq.current++; // 読み終わる前に保存の返事が来ても、そちらを開かない
-    setAwayError(null);
+    headingTo.current = id;
+    setAwayErrors([]);
     const seq = ++detailSeq.current;
     void (async () => {
       try {
@@ -242,7 +247,11 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
         openDetail(detail);
         setMonth(monthOf(detail.activity.heldOn));
       } catch (e) {
-        if (seq === detailSeq.current) showFailure(e);
+        if (seq === detailSeq.current) {
+          const now = selectionRef.current;
+          headingTo.current = now.mode === 'edit' ? now.detail.activity.id : null; // 移れなかったので、今の活動のまま
+          showFailure(e);
+        }
       }
       // 同じ月のままなら月の変化では読み直されない。消された活動が一覧に残らないよう、いつも読み直す
       void reloadList();
@@ -310,6 +319,7 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
   }
 
   function openDetail(detail: ActivityDetail) {
+    headingTo.current = detail.activity.id;
     setEditing(false);
     select({ mode: 'edit', detail });
     startForm(formOf(detail.activity), detail.activity.version);
@@ -319,7 +329,8 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
   function openNew() {
     userChose.current = true;
     viewSeq.current++;
-    setAwayError(null);
+    headingTo.current = null;
+    setAwayErrors([]);
     setEditing(false);
     select({ mode: 'new' });
     startForm(emptyForm(), null);
@@ -385,15 +396,17 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
     if (busy) return;
     setBusy(true);
     setDone(null);
-    setAwayError(null);
+    setAwayErrors([]);
     const view = viewSeq.current;
+    const shown = selection.mode === 'edit' ? selection.detail.activity : form;
+    const what = `${formatDay(shown.heldOn)} ${shown.title.trim()}`;
     const stayed = () => viewSeq.current === view;
     try {
       await task(stayed);
     } catch (e) {
       if (stayed()) showFailure(e);
       else if (sends) {
-        setAwayError(awayMessage(e));
+        addAwayError(awayMessage(e, what));
         void reloadList();
       }
     } finally {
@@ -475,7 +488,12 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
         setBar(null);
         setDone(`${name} さんの ${formatMonth(target)}の会費 ${formatYen(monthlyFee)} を記録しました`);
       } catch (e) {
-        if (!stayed()) throw e; // 移った先の欄や帯には出さない
+        // 移った先の欄や帯には出さない
+        if (!stayed()) {
+          addAwayError(awayMessage(e, `${name} さんの ${formatMonth(target)}の会費`));
+          void reloadList();
+          return;
+        }
         if (e instanceof ApiFailure && e.kind === 'validation' && e.fieldErrors.receivedOn) {
           setPaying((p) => p && { ...p, error: e.fieldErrors.receivedOn ?? null });
           return;
@@ -575,6 +593,8 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
           onSelect={(a) => {
             if (!okToLeave()) return;
             userChose.current = true;
+            // 箱（準備・メモ）の送信中に移ることがある（run が受け付ける時だけ、移り先を覚える）
+            if (!busy) headingTo.current = a.id;
             void run(async (stayed) => {
               const detail = await getActivity(a.id);
               if (stayed()) openDetail(detail); // 読んでいる間に帯から移っていたら、そちらを残す
@@ -590,7 +610,14 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
       </section>
 
       <section className="right" aria-label="活動の詳細">
-        {awayError && <FailureBar message={awayError} />}
+        {awayErrors.map((message, i) => (
+          <FailureBar
+            key={`${i}-${message}`}
+            message={message}
+            actionLabel="閉じる"
+            onAction={() => setAwayErrors((list) => list.filter((_, n) => n !== i))}
+          />
+        ))}
         {bar && (
           <FailureBar
             message={bar.action === 'reloadDetail' && dirty ? `${bar.message}（読み直すと、この画面で書いた内容は消えます）` : bar.message}
@@ -687,6 +714,8 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
                   activity={selection.detail.activity}
                   reloadSignal={taskReload}
                   onChanged={() => void reloadList()}
+                  isLeaving={isLeaving}
+                  onAwayError={addAwayError}
                 />
                 <VenueBox
                   key={`venue-${selection.detail.activity.id}`}
@@ -701,6 +730,8 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
                   activity={selection.detail.activity}
                   reloadSignal={taskReload}
                   onDirtyChange={setNoteDirty}
+                  isLeaving={isLeaving}
+                  onAwayError={addAwayError}
                 />
                 <ManageBox a={selection.detail.activity} busy={busy} onCancel={toggleCancelled} onDelete={remove} />
               </>

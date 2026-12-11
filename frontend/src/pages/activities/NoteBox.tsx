@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import type { Activity } from '../../api/activities';
 import { ApiFailure, NETWORK_MESSAGE } from '../../api/client';
 import { deleteNote, getNote, saveNote, type ActivityNote, type NoteInput, type NoteView } from '../../api/notes';
+import { awayMessage } from '../../components/awayMessage';
 import { DIRTY_TEXT, saveClass } from '../../components/DirtyNote';
+import { useShown } from '../venue/useShown';
 import { FailureBar } from '../../components/FailureBar';
 import { formatDay } from '../../format';
 import { NOTE_FIELDS, NOTE_LABEL, NOTE_MAX, emptyNote, normalizeNote, sameNote, validateNote, type NoteErrors } from './note';
@@ -15,6 +17,10 @@ type Props = {
   reloadSignal: number;
   /** 書きかけがあるかが変わった時に呼ぶ。活動を移る・タブを閉じる前に確かめるため */
   onDirtyChange: (dirty: boolean) => void;
+  /** この活動から、別の所へ移ろうとしているか（移り先を読んでいる途中も含む） */
+  isLeaving: (activityId: number) => boolean;
+  /** 返事の前に別の活動へ移っていた時の、失敗の知らせ（#151） */
+  onAwayError: (message: string) => void;
 };
 
 type Bar = { message: string; reload: boolean };
@@ -26,7 +32,8 @@ const formOf = (note: ActivityNote | null): NoteInput =>
     ? { content: note.content, goodPoints: note.goodPoints, improvements: note.improvements, handover: note.handover }
     : emptyNote();
 
-export function NoteBox({ activity, reloadSignal, onDirtyChange }: Props) {
+export function NoteBox({ activity, reloadSignal, onDirtyChange, isLeaving, onAwayError }: Props) {
+  const shown = useShown(); // 別の活動へ移ると、この箱は消える
   const [view, setView] = useState<NoteView | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
@@ -99,7 +106,9 @@ export function NoteBox({ activity, reloadSignal, onDirtyChange }: Props) {
     try {
       await task();
     } catch (e) {
-      if (e instanceof ApiFailure && e.kind === 'validation' && NOTE_FIELDS.some((k) => e.fieldErrors[k])) {
+      if (!shown.current || isLeaving(activity.id)) {
+        onAwayError(awayMessage(e, `${formatDay(activity.heldOn)} ${activity.title}のメモ`));
+      } else if (e instanceof ApiFailure && e.kind === 'validation' && NOTE_FIELDS.some((k) => e.fieldErrors[k])) {
         const next: NoteErrors = {};
         for (const k of NOTE_FIELDS) {
           const message = e.fieldErrors[k];
