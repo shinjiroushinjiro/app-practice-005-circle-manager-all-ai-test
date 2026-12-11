@@ -134,7 +134,7 @@ export function FeesPage({ active, jump = null }: Props) {
         if (monthRef.current === target) throw e;
         // 帯から別の月へ移っていた（#149）。移った先の表に、受け取りの欄や理由を出さない
         setPaying(null);
-        setBar({ message: awayMessage(e) });
+        setBar({ message: awayMessage(e, `${row.name} さんの ${formatMonth(target)}の会費`) });
         return;
       }
       setPaying(null);

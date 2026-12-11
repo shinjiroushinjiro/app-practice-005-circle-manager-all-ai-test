@@ -4,7 +4,10 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Activity } from '../../api/activities';
 import { ApiFailure, NETWORK_MESSAGE } from '../../api/client';
 import { addTask, changeTaskDone, deleteTask, editTask, listTasks, type PrepTask } from '../../api/tasks';
+import { awayMessage } from '../../components/awayMessage';
 import { FailureBar } from '../../components/FailureBar';
+import { formatDay } from '../../format';
+import { useShown } from '../venue/useShown';
 import { Fold } from './Fold';
 import { isPast } from './isPast';
 import { TASK_MAX, validateTaskContent } from './prep';
@@ -18,6 +21,10 @@ type Props = {
   /** 折りたたみの開き閉じ（活動を移っても保つため、親が持つ） */
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** 活動を移るたびに増える番号 */
+  currentView: () => number;
+  /** 返事の前に別の活動へ移っていた時の、失敗の知らせ（#151） */
+  onAwayError: (message: string) => void;
 };
 
 /** 直している途中のタスク。version は、直し始めた時の版（後から新しい版を読んでも、書きかけを古い版の上に黙って重ねない） */
@@ -27,7 +34,8 @@ type Field = 'draft' | 'edit';
 
 const messageOf = (e: unknown): string => (e instanceof ApiFailure ? e.message : NETWORK_MESSAGE);
 
-export function PrepBox({ activity, reloadSignal, onChanged, open, onOpenChange }: Props) {
+export function PrepBox({ activity, reloadSignal, onChanged, open, onOpenChange, currentView, onAwayError }: Props) {
+  const shown = useShown(); // 別の活動へ移ると、この箱は消える
   const [tasks, setTasks] = useState<PrepTask[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
@@ -60,6 +68,7 @@ export function PrepBox({ activity, reloadSignal, onChanged, open, onOpenChange 
     if (busy) return;
     setBusy(true);
     setBar(null);
+    const view = currentView();
     try {
       const list = await task();
       ++seq.current; // 前に始めた読み込みの結果で、保存の後の一覧を上書きしない
@@ -70,7 +79,9 @@ export function PrepBox({ activity, reloadSignal, onChanged, open, onOpenChange 
       onOk?.();
       onChanged();
     } catch (e) {
-      if (e instanceof ApiFailure && e.kind === 'validation' && e.fieldErrors.content) {
+      if (!shown.current || currentView() !== view) {
+        onAwayError(awayMessage(e, `${formatDay(activity.heldOn)} ${activity.title}の準備`));
+      } else if (e instanceof ApiFailure && e.kind === 'validation' && e.fieldErrors.content) {
         const message = e.fieldErrors.content;
         if (field === 'draft') setDraftError(message);
         else setEditing((cur) => cur && { ...cur, error: message });

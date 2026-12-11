@@ -173,7 +173,7 @@ export function BalancePage({ active, prefill = null, dirtyRef }: Props) {
   }
 
   /** 送っている間はボタンを押せなくする（2 度押しを防ぐ） */
-  async function run(task: () => Promise<void>, onValidation?: (fields: Readonly<Record<string, string>>) => boolean) {
+  async function run(what: string, task: () => Promise<void>, onValidation?: (fields: Readonly<Record<string, string>>) => boolean) {
     if (busy) return;
     setBusy(true);
     setDone(null);
@@ -183,7 +183,7 @@ export function BalancePage({ active, prefill = null, dirtyRef }: Props) {
     } catch (e) {
       if (prefillSeq.current !== view) {
         // 後から開いた欄には、理由を出さない
-        setBar({ message: awayMessage(e) });
+        setBar({ message: awayMessage(e, what) });
         void reload();
       } else if (!(e instanceof ApiFailure)) setBar({ message: NETWORK_MESSAGE });
       else if (e.kind === 'validation' && onValidation?.(e.fieldErrors)) {
@@ -248,6 +248,7 @@ export function BalancePage({ active, prefill = null, dirtyRef }: Props) {
     const editing = draft.id;
     const view = prefillSeq.current;
     void run(
+      `${formatDay(input.spentOn)} の経費 ${formatYen(amount)}`,
       async () => {
         if (editing === null) {
           try {
@@ -290,7 +291,7 @@ export function BalancePage({ active, prefill = null, dirtyRef }: Props) {
 
   function removeExpense(x: Expense) {
     if (!window.confirm(`${formatDay(x.spentOn)} ${categoryLabel(x.category)} ${formatYen(x.amount)} の経費を消します。収支に反映されます。よろしいですか？`)) return;
-    void run(async () => {
+    void run(`${formatDay(x.spentOn)} の経費 ${formatYen(x.amount)} を消す操作`, async () => {
       await deleteExpense(x.id);
       setDraft((d) => (d?.id === x.id ? null : d));
       setBar(null);
@@ -330,6 +331,7 @@ export function BalancePage({ active, prefill = null, dirtyRef }: Props) {
     }
     const start = openingDraft.startMonth;
     void run(
+      '初期残高',
       async () => {
         if (opening.registered && opening.version !== null) await changeOpening(start, amount, opening.version);
         else await registerOpening(start, amount);
@@ -347,7 +349,7 @@ export function BalancePage({ active, prefill = null, dirtyRef }: Props) {
   }
 
   function onBarReload() {
-    void run(async () => {
+    void run('収支', async () => {
       setDraft(null);
       setOpeningDraft(null); // 古い版のまま、もう一度保存しないように
       setBar(null);

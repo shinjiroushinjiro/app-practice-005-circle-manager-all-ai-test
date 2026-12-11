@@ -163,6 +163,57 @@ test('活動: 追加の返事の前に帯から移ろうとして失敗しても
   await expect(activity(page).getByRole('heading', { name: '活動を追加' })).toHaveCount(0);
 });
 
+/** 2 つの活動を作り、近い方を開いた状態にする */
+async function openNearActivity(page: Page, request: APIRequestContext) {
+  await addActivityByApi(request, '架空の先の会', dayFromToday(20));
+  await addActivityByApi(request, '架空の近い会', dayFromToday(2));
+  await page.goto('/');
+  await expect(activity(page).getByRole('heading', { level: 2 })).toContainText('架空の近い会');
+}
+
+async function openLaterActivity(page: Page) {
+  await page.getByRole('region', { name: '活動の一覧' }).getByRole('button', { name: /架空の先の会/ }).click();
+  await expect(activity(page).getByRole('heading', { level: 2 })).toContainText('架空の先の会');
+}
+
+test('活動: 準備を足す返事の前に別の活動へ移り、失敗した時は、どの活動の準備かを知らせる', async ({ page, request }) => {
+  await openNearActivity(page, request);
+  const reply = await hold(page, /\/api\/activities\/\d+\/tasks$/, 'POST', 502);
+  await activity(page).getByLabel(/^準備を足す/).fill('鍵を借りる');
+  await activity(page).getByRole('button', { name: '足す' }).click();
+  await reply.sent;
+  await openLaterActivity(page);
+  reply.release();
+
+  await expect(activity(page).getByRole('alert')).toContainText('架空の近い会の準備');
+  await expect(activity(page).getByRole('alert')).toContainText('できたかどうか分かりません');
+});
+
+test('活動: メモの保存の返事の前に別の活動へ移り、失敗した時は、どの活動のメモかを知らせる', async ({ page, request }) => {
+  await openNearActivity(page, request);
+  const reply = await hold(page, /\/api\/activities\/\d+\/note$/, 'PUT', 502);
+  const box = activity(page).getByRole('region', { name: '活動メモ' });
+  await box.getByText('メモを書く').click();
+  await box.locator('textarea').first().fill('架空のメモ');
+  await box.getByRole('button', { name: 'メモを保存' }).click();
+  await reply.sent;
+  await openLaterActivity(page);
+  reply.release();
+
+  await expect(activity(page).getByRole('alert')).toContainText('架空の近い会のメモ');
+});
+
+test('メンバー: 失敗の知らせに、前に開いていた人の名前が出る', async ({ page, request }) => {
+  await openTwoMembers(page, request);
+  const reply = await hold(page, /\/api\/members\/\d+\/status$/, 'PUT', 502);
+  await member(page).getByRole('button', { name: '休止にする' }).click();
+  await reply.sent;
+  await members(page).getByRole('button', { name: /架空 入江/ }).click();
+  reply.release();
+
+  await expect(member(page).getByRole('alert')).toContainText('架空 出田');
+});
+
 test('会費: 受け取りの返事が遅い間に帯から別の月へ移ると、その月の表が出る', async ({ page, request }) => {
   const [y, m] = dayFromToday(0).split('-').map(Number) as [number, number];
   const last = new Date(Date.UTC(y, m - 2, 10)).toISOString().slice(0, 7);

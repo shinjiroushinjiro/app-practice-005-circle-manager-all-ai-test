@@ -21,7 +21,7 @@ import { awayMessage } from '../../components/awayMessage';
 import { DirtyNote, saveClass } from '../../components/DirtyNote';
 import { FailureBar } from '../../components/FailureBar';
 import { canPay, type Paying } from '../../components/PayForm';
-import { formatMonth, formatYen, monthOf, shiftMonth, todayInTokyo } from '../../format';
+import { formatDay, formatMonth, formatYen,monthOf, shiftMonth, todayInTokyo } from '../../format';
 import { validateReceivedOn } from '../fees/validate';
 import { ActivityForm } from './ActivityForm';
 import { ActivityList } from './ActivityList';
@@ -152,6 +152,7 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
   selectionRef.current = selection;
   // 移った後に届いた失敗。帯（bar）と分けるのは、移った先の読み込みが終わる時に帯を消すので
   const [awayError, setAwayError] = useState<string | null>(null);
+  const currentView = () => viewSeq.current;
 
   // 一覧は、いつ始めても今の月で読み、最後に始めた分の結果だけを入れる（#22 と同じ守り）
   const monthRef = useRef(month);
@@ -387,13 +388,15 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
     setDone(null);
     setAwayError(null);
     const view = viewSeq.current;
+    const shown = selection.mode === 'edit' ? selection.detail.activity : form;
+    const what = `${formatDay(shown.heldOn)} ${shown.title.trim()}`;
     const stayed = () => viewSeq.current === view;
     try {
       await task(stayed);
     } catch (e) {
       if (stayed()) showFailure(e);
       else if (sends) {
-        setAwayError(awayMessage(e));
+        setAwayError(awayMessage(e, what));
         void reloadList();
       }
     } finally {
@@ -475,7 +478,8 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
         setBar(null);
         setDone(`${name} さんの ${formatMonth(target)}の会費 ${formatYen(monthlyFee)} を記録しました`);
       } catch (e) {
-        if (!stayed()) throw e; // 移った先の欄や帯には出さない
+        // 移った先の欄や帯には出さない
+        if (!stayed()) return setAwayError(awayMessage(e, `${name} さんの ${formatMonth(target)}の会費`));
         if (e instanceof ApiFailure && e.kind === 'validation' && e.fieldErrors.receivedOn) {
           setPaying((p) => p && { ...p, error: e.fieldErrors.receivedOn ?? null });
           return;
@@ -575,6 +579,8 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
           onSelect={(a) => {
             if (!okToLeave()) return;
             userChose.current = true;
+            // 箱（準備・メモ）の送信中に移ることがある。送信中でなければ、移ったと数える
+            if (!busy) viewSeq.current++;
             void run(async (stayed) => {
               const detail = await getActivity(a.id);
               if (stayed()) openDetail(detail); // 読んでいる間に帯から移っていたら、そちらを残す
@@ -687,6 +693,8 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
                   activity={selection.detail.activity}
                   reloadSignal={taskReload}
                   onChanged={() => void reloadList()}
+                  currentView={currentView}
+                  onAwayError={setAwayError}
                 />
                 <VenueBox
                   key={`venue-${selection.detail.activity.id}`}
@@ -701,6 +709,8 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
                   activity={selection.detail.activity}
                   reloadSignal={taskReload}
                   onDirtyChange={setNoteDirty}
+                  currentView={currentView}
+                  onAwayError={setAwayError}
                 />
                 <ManageBox a={selection.detail.activity} busy={busy} onCancel={toggleCancelled} onDelete={remove} />
               </>
