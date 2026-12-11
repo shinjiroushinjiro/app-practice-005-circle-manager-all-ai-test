@@ -55,6 +55,9 @@ type Selection =
   | { mode: 'closed'; item: ClosedDay | null };
 type Bar = { message: string; reload: boolean };
 
+type Kind = 'own' | 'other' | 'closed';
+const ADD_TITLE: Record<Kind, string> = { own: '予約を追加', other: '他団体の予約を記録', closed: '施設の利用不可日を記録' };
+
 type Props = {
   active: boolean;
   /** 活動の詳細の「会場の箱」から来た合図（n は同じ活動をもう一度押した時も動くため） */
@@ -326,7 +329,9 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
   }
 
   /** 追加する種類を切り替えた（自分たちの予約・他団体の予約・利用不可日） */
-  function chooseKind(kind: 'own' | 'other' | 'closed') {
+  function chooseKind(kind: Kind) {
+    // 選択中のボタンをもう一度押しても、何もしない（開き直すと、書いた内容が消える）
+    if (kind === addingKind) return;
     if (!okToLeave()) return;
     if (kind === 'own') openNew();
     else openPanel(kind === 'other' ? { mode: 'other', item: null } : { mode: 'closed', item: null });
@@ -461,21 +466,32 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
             </button>
           </p>
         )}
+        {/* 追加の時の見出しは、ここで「追加するもの」の上に出す（各欄は、記録を開いた時だけ自分の見出しを出す） */}
         {adding && (
-          <fieldset className="kinds">
-            <legend>追加するもの</legend>
-            {(
-              [
-                ['own', '自分たちの活動の予約'],
-                ['other', '他団体の予約'],
-                ['closed', '施設の利用不可日'],
-              ] as const
-            ).map(([kind, text]) => (
-              <label key={kind}>
-                <input type="radio" name="venue-kind" checked={addingKind === kind} disabled={busy} onChange={() => chooseKind(kind)} /> {text}
-              </label>
-            ))}
-          </fieldset>
+          <>
+            <h2 className="detail-title">{ADD_TITLE[addingKind]}</h2>
+            <fieldset className="kinds">
+              <legend>追加するもの</legend>
+              {(
+                [
+                  ['own', '自分たちの活動の予約'],
+                  ['other', '他団体の予約'],
+                  ['closed', '施設の利用不可日'],
+                ] as const
+              ).map(([kind, text]) => (
+                <button
+                  key={kind}
+                  type="button"
+                  className={`btn${addingKind === kind ? ' main' : ''}`}
+                  aria-pressed={addingKind === kind}
+                  disabled={busy}
+                  onClick={() => chooseKind(kind)}
+                >
+                  {text}
+                </button>
+              ))}
+            </fieldset>
+          </>
         )}
         {selection.mode === 'other' && (
           <OtherPanel
@@ -498,12 +514,12 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
         )}
         {(selection.mode === 'new' || selection.mode === 'edit') && (
           <>
-            <h2 className="detail-title">
-              {selection.mode === 'new' ? '予約を追加' : `${current?.activityTitle}の予約`}
-              {current && (
+            {current && (
+              <h2 className="detail-title">
+                {current.activityTitle}の予約
                 <span className={`status status-${current.status}`}>　{STATUS_LABEL[current.status]}</span>
-              )}
-            </h2>
+              </h2>
+            )}
             {current && !isActive(current.status) && (
               <div className="note">
                 {STATUS_LABEL[current.status]}の予約は、直せません。同じ活動に、別の予約を作れます（{formatDay(current.reservedOn)}・{formatYen(current.fee)}）。

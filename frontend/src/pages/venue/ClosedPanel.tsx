@@ -80,7 +80,7 @@ export function ClosedPanel({ rooms, item, onChanged, onDirtyChange }: Props) {
           disabled={busy}
         />
       )}
-      <h2 className="detail-title">{item ? '施設の利用不可日' : '施設の利用不可日を記録'}</h2>
+      {item && <h2 className="detail-title">施設の利用不可日</h2>}
       {item ? (
         <>
           <p>
