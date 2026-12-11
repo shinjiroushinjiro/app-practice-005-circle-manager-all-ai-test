@@ -80,7 +80,8 @@ export function FeesPage({ active, jump = null }: Props) {
 
   // 月を変えたら、途中の受け取りは閉じる（別の月のつもりで記録しないように）
   function moveMonth(next: string) {
-    if (paying && !window.confirm('受け取りの記録が途中です。やめて月を変えますか？')) return;
+    // 送った後（busy）は聞かない。「やめて」を選んでも、送信は取り消せないので
+    if (paying && !busy && !window.confirm('受け取りの記録が途中です。やめて月を変えますか？')) return;
     setPaying(null);
     setBar(null);
     setDone(null);

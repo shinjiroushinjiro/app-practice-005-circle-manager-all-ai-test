@@ -254,15 +254,19 @@ export function BalancePage({ active, prefill = null, dirtyRef }: Props) {
             await createExpense(input, draft.reservationId ?? undefined);
           } catch (e) {
             // 同じ予約の経費が、もう入っている（D-57）。キャンセル料などで 2 件目が正しいこともあるので、確かめれば入れる
-            if (!(e instanceof ApiFailure) || e.kind !== 'duplicate') throw e;
+            // 後から別の欄が開いていたら、確認は出さずに「入らなかった」と知らせる（何の確認か分からなくなる。#149）
+            if (!(e instanceof ApiFailure) || e.kind !== 'duplicate' || prefillSeq.current !== view) throw e;
             if (!window.confirm(`${e.message}\nもう 1 件入れますか？`)) return;
             await createExpense(input, draft.reservationId ?? undefined, true);
           }
         } else {
           await updateExpense(editing, input, draft.version);
         }
-        // 後から開いた欄は、閉じない。見ている月も変えない
-        if (prefillSeq.current !== view) return reload();
+        // 後から開いた欄は、閉じない。見ている月も変えない。保存できたことは、日付つきで知らせる
+        if (prefillSeq.current !== view) {
+          setDone(`${formatDay(input.spentOn)} の経費 ${formatYen(amount)} を${editing === null ? '足しました' : '直しました'}`);
+          return reload();
+        }
         setDraft(null);
         setBar(null);
         setDone(editing === null ? `経費 ${formatYen(amount)} を足しました` : `経費を直しました（${formatYen(amount)}）`);

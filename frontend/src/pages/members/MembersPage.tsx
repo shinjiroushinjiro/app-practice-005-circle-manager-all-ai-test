@@ -147,8 +147,8 @@ export function MembersPage({ active }: { active: boolean }) {
     await reloadList();
   }
 
-  /** 送っている間はボタンを押せなくする（2 度押しを防ぐ）。task の stayed() は、送った時と同じ人を開いたままか */
-  async function run(task: (stayed: () => boolean) => Promise<void>) {
+  /** 送っている間はボタンを押せなくする（2 度押しを防ぐ）。task の stayed() は、送った時と同じ人を開いたままか。sends は、読むだけなら false */
+  async function run(task: (stayed: () => boolean) => Promise<void>, sends = true) {
     if (busy) return;
     setBusy(true);
     setDone(null);
@@ -158,7 +158,7 @@ export function MembersPage({ active }: { active: boolean }) {
       await task(stayed);
     } catch (e) {
       if (stayed()) showFailure(e);
-      else {
+      else if (sends) {
         setBar({ message: awayMessage(e) });
         void reloadList();
       }
@@ -241,7 +241,7 @@ export function MembersPage({ active }: { active: boolean }) {
       if (!stayed()) return;
       open({ mode: 'edit', member: fresh });
       await reloadList();
-    });
+    }, false);
   }
 
   return (

@@ -368,13 +368,20 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
     const now = selectionRef.current;
     if (now.mode === 'edit' && now.detail.activity.id === saved.activity.id) {
       setSelection({ mode: 'edit', detail: saved });
-      if (sameForm(formRef.current, baseRef.current.form)) startForm(formOf(saved.activity), saved.activity.version);
+      const written = formRef.current;
+      // 書きかけが無いか、書いてある内容が保存できた内容と同じなら、新しい版で欄を作り直す
+      if (sameForm(written, baseRef.current.form) || sameForm(normalizeActivity(written), formOf(saved.activity))) {
+        startForm(formOf(saved.activity), saved.activity.version);
+      }
+    } else if (now.mode === 'new') {
+      // 追加の欄が残っている（移り先がまだ読めていない・読めなかった）。残すと、もう一度追加できてしまう
+      setSelection({ mode: 'none' });
     }
     await reloadList();
   }
 
-  /** task の stayed() は、送った時と同じ活動を開いたままか */
-  async function run(task: (stayed: () => boolean) => Promise<void>) {
+  /** task の stayed() は、送った時と同じ活動を開いたままか。sends は、保存などを送る操作か（読むだけなら false） */
+  async function run(task: (stayed: () => boolean) => Promise<void>, sends = true) {
     if (busy) return;
     setBusy(true);
     setDone(null);
@@ -385,7 +392,7 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
       await task(stayed);
     } catch (e) {
       if (stayed()) showFailure(e);
-      else {
+      else if (sends) {
         setAwayError(awayMessage(e));
         void reloadList();
       }
@@ -527,7 +534,7 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
       if (!stayed()) return;
       openDetail(detail);
       await reloadList();
-    });
+    }, false);
   }
 
   const selectedId = selection.mode === 'edit' ? selection.detail.activity.id : null;
@@ -571,7 +578,7 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
             void run(async (stayed) => {
               const detail = await getActivity(a.id);
               if (stayed()) openDetail(detail); // 読んでいる間に帯から移っていたら、そちらを残す
-            });
+            }, false);
           }}
           onRetry={() => void reloadList()}
         />

@@ -85,7 +85,8 @@ test('活動: 保存の返事が遅い間に帯から別の活動へ移ると、
   await expect(activity(page).getByRole('heading', { level: 2 })).toContainText('架空の近い会');
 });
 
-test('収支: 保存の返事が遅い間に、会場の「経費に入れる」で開いた欄は消えない', async ({ page, request }) => {
+/** 確定の予約を 1 件作る */
+async function confirmedReservation(request: APIRequestContext) {
   const day = dayFromToday(0);
   const activityId = await addActivityByApi(request, '架空の会場の会', day);
   const rooms = (await (await request.get('/api/rooms')).json()) as { id: number; name: string }[];
@@ -94,7 +95,18 @@ test('収支: 保存の返事が遅い間に、会場の「経費に入れる」
   });
   const created = (await res.json()) as { id: number; version: number };
   await request.put(`/api/reservations/${created.id}/status`, { data: { status: 'CONFIRMED', version: created.version } });
+  return { id: created.id, day };
+}
 
+/** 収支の返事を待つ間に、会場のタブから「経費に入れる」を押す */
+async function useReservationExpense(page: Page) {
+  await page.getByRole('tab', { name: '会場' }).click();
+  await page.getByRole('region', { name: '予約の一覧' }).getByRole('button', { name: /架空の会場の会/ }).click();
+  await page.getByRole('region', { name: '予約の詳細' }).getByRole('button', { name: '経費に入れる' }).click();
+}
+
+test('収支: 保存の返事が遅い間に、会場の「経費に入れる」で開いた欄は消えない', async ({ page, request }) => {
+  await confirmedReservation(request);
   await page.goto('/');
   await page.getByRole('tab', { name: '収支' }).click();
   const balance = page.getByRole('region', { name: '収支' });
@@ -105,14 +117,50 @@ test('収支: 保存の返事が遅い間に、会場の「経費に入れる」
   await form.getByRole('button', { name: '追加する', exact: true }).click();
   await reply.sent;
 
-  await page.getByRole('tab', { name: '会場' }).click();
-  await page.getByRole('region', { name: '予約の一覧' }).getByRole('button', { name: /架空の会場の会/ }).click();
-  await page.getByRole('region', { name: '予約の詳細' }).getByRole('button', { name: '経費に入れる' }).click();
+  await useReservationExpense(page);
   await expect(form.getByLabel('金額（円・必須）')).toHaveValue('500');
   reply.release();
 
+  await expect(balance.getByRole('status')).toContainText('120 円 を足しました');
   await expect(balance.locator('.card', { hasText: '支出' })).toContainText('120 円');
   await expect(form.getByLabel('金額（円・必須）')).toHaveValue('500');
+});
+
+test('収支: 返事が「もう入れてあります」でも、後から開いた欄の上で確認を出さない', async ({ page, request }) => {
+  const { id, day } = await confirmedReservation(request);
+  const input = { spentOn: day, category: 'FACILITY', amount: 500, memo: '', reservationId: id };
+  expect((await request.post('/api/expenses', { data: input })).status()).toBe(201);
+  await page.goto('/');
+  const asked: string[] = [];
+  page.on('dialog', (d) => asked.push(d.message()));
+  const reply = await hold(page, /\/api\/expenses$/, 'POST');
+  await useReservationExpense(page);
+  await page.getByRole('button', { name: '追加する', exact: true }).click();
+  await reply.sent;
+  await useReservationExpense(page);
+  reply.release();
+
+  const balance = page.getByRole('region', { name: '収支' });
+  await expect(balance.getByRole('alert')).toContainText('前に開いていた欄の操作は、できませんでした');
+  expect(asked.filter((m) => m.includes('もう 1 件入れますか'))).toEqual([]);
+});
+
+test('活動: 追加の返事の前に帯から移ろうとして失敗しても、追加の欄は残らない（2 件できない）', async ({ page, request }) => {
+  const near = await addActivityByApi(request, '架空の近い会', dayFromToday(2));
+  expect((await request.post(`/api/activities/${near}/tasks`, { data: { content: '鍵を借りる' } })).status()).toBe(201);
+  await page.goto('/');
+  await expect(activity(page).getByRole('heading', { level: 2 })).toContainText('架空の近い会');
+  await page.getByRole('region', { name: '活動の一覧' }).getByRole('button', { name: '＋ 追加' }).click();
+  await activity(page).getByLabel(/^題名/).fill('架空の新しい会');
+  const reply = await hold(page, /\/api\/activities$/, 'POST');
+  await activity(page).getByRole('button', { name: '追加する' }).click();
+  await reply.sent;
+  await page.route(/\/api\/activities\/\d+$/, (route) => route.fulfill({ status: 502, body: '' }));
+  await notices(page).getByRole('button', { name: /架空の近い会の準備/ }).click();
+  await expect(activity(page).getByRole('alert')).toBeVisible();
+  reply.release();
+
+  await expect(activity(page).getByRole('heading', { name: '活動を追加' })).toHaveCount(0);
 });
 
 test('会費: 受け取りの返事が遅い間に帯から別の月へ移ると、その月の表が出る', async ({ page, request }) => {
