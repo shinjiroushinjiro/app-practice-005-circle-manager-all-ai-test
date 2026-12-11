@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiFailure, NETWORK_MESSAGE } from '../../api/client';
 import { getFeeMonth, recordPayment, updateFeeSettings, type FeeCell, type FeeMonth, type FeeRow } from '../../api/fees';
 import { STATUS_LABEL } from '../../api/members';
+import { awayMessage } from '../../components/awayMessage';
 import { FailureBar } from '../../components/FailureBar';
 import { PayForm, canPay, type Paying } from '../../components/PayForm';
 import { formatDate, formatDay, formatMonth, formatYen, monthOf, shiftMonth, todayInTokyo } from '../../format';
@@ -125,12 +126,23 @@ export function FeesPage({ active, jump = null }: Props) {
     }
     const target = data.month; // 表に出ている月（見出しの月）で記録する
     void run(async () => {
-      const fresh = await recordPayment(row.memberId, target, paying.receivedOn, data.feeVersion);
-      ++seq.current; // 前に始めた読み込みの結果で、記録の後の表を上書きしない
-      setData(fresh);
+      let fresh: FeeMonth;
+      try {
+        fresh = await recordPayment(row.memberId, target, paying.receivedOn, data.feeVersion);
+      } catch (e) {
+        if (monthRef.current === target) throw e;
+        // 帯から別の月へ移っていた（#149）。移った先の表に、受け取りの欄や理由を出さない
+        setPaying(null);
+        setBar({ message: awayMessage(e) });
+        return;
+      }
       setPaying(null);
       setBar(null);
       setDone(`${row.name} さんの ${formatMonth(target)}の会費 ${formatYen(data.monthlyFee)} を記録しました`);
+      // 別の月へ移っていたら、返事（前の月の表）は入れず、今の月を読み直す
+      if (monthRef.current !== target) return reload();
+      ++seq.current; // 前に始めた読み込みの結果で、記録の後の表を上書きしない
+      setData(fresh);
     });
   }
 

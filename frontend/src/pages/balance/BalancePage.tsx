@@ -18,6 +18,7 @@ import {
   type YearBalance,
 } from '../../api/balance';
 import { ApiFailure, NETWORK_MESSAGE } from '../../api/client';
+import { awayMessage } from '../../components/awayMessage';
 import { FailureBar } from '../../components/FailureBar';
 import { formatDay, formatMonth, formatYen, monthOf, shiftMonth, todayInTokyo } from '../../format';
 import { ExpenseForm, type ExpenseDraft } from './ExpenseForm';
@@ -105,10 +106,14 @@ export function BalancePage({ active, prefill = null, dirtyRef }: Props) {
     if (dirtyRef) dirtyRef.current = hasDraft;
   }, [hasDraft, dirtyRef]);
 
+  // 返事を待つ間に「経費に入れる」で別の欄が開いたかを、見分ける（#149）
+  const prefillSeq = useRef(0);
+
   // 会場の「経費に入れる」から来た時: 利用日の月を開き、日付・区分（施設利用料）・金額が入った登録の欄を開く（E-2）。
   // 書きかけの確認は、App がタブを移る前に済ませている
   useEffect(() => {
     if (!prefill) return;
+    prefillSeq.current++;
     setOpeningDraft(null);
     setBar(null);
     setDone(null);
@@ -172,10 +177,15 @@ export function BalancePage({ active, prefill = null, dirtyRef }: Props) {
     if (busy) return;
     setBusy(true);
     setDone(null);
+    const view = prefillSeq.current;
     try {
       await task();
     } catch (e) {
-      if (!(e instanceof ApiFailure)) setBar({ message: NETWORK_MESSAGE });
+      if (prefillSeq.current !== view) {
+        // 後から開いた欄には、理由を出さない
+        setBar({ message: awayMessage(e) });
+        void reload();
+      } else if (!(e instanceof ApiFailure)) setBar({ message: NETWORK_MESSAGE });
       else if (e.kind === 'validation' && onValidation?.(e.fieldErrors)) {
         // 欄ごとの理由を出した
       } else {
@@ -236,6 +246,7 @@ export function BalancePage({ active, prefill = null, dirtyRef }: Props) {
     if (typeof amount === 'string') return;
     const input = { spentOn: draft.spentOn, category: draft.category, amount, memo: draft.memo.trim() };
     const editing = draft.id;
+    const view = prefillSeq.current;
     void run(
       async () => {
         if (editing === null) {
@@ -250,6 +261,8 @@ export function BalancePage({ active, prefill = null, dirtyRef }: Props) {
         } else {
           await updateExpense(editing, input, draft.version);
         }
+        // 後から開いた欄は、閉じない。見ている月も変えない
+        if (prefillSeq.current !== view) return reload();
         setDraft(null);
         setBar(null);
         setDone(editing === null ? `経費 ${formatYen(amount)} を足しました` : `経費を直しました（${formatYen(amount)}）`);

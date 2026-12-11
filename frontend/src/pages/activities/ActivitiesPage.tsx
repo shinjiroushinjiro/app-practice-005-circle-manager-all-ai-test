@@ -17,6 +17,7 @@ import {
 } from '../../api/activities';
 import { ApiFailure, NETWORK_MESSAGE } from '../../api/client';
 import { getFeeMonth, recordPayment, type FeeMonth } from '../../api/fees';
+import { awayMessage } from '../../components/awayMessage';
 import { DirtyNote, saveClass } from '../../components/DirtyNote';
 import { FailureBar } from '../../components/FailureBar';
 import { canPay, type Paying } from '../../components/PayForm';
@@ -145,6 +146,13 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
   // 詳細を入れ替えるたびに増やす。読み直しの結果が、その後の操作より古ければ捨てる
   const detailSeq = useRef(0);
 
+  // 返事を待つ間に別の活動へ移ったかを、見分ける（#149）。移り始めた時に増やす
+  const viewSeq = useRef(0);
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
+  // 移った後に届いた失敗。帯（bar）と分けるのは、移った先の読み込みが終わる時に帯を消すので
+  const [awayError, setAwayError] = useState<string | null>(null);
+
   // 一覧は、いつ始めても今の月で読み、最後に始めた分の結果だけを入れる（#22 と同じ守り）
   const monthRef = useRef(month);
   const listSeq = useRef(0);
@@ -224,6 +232,8 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
   function goToActivity(id: number) {
     userChose.current = true; // 開いた時の自動の選択を、後から重ねない
     setTaskReload((n) => n + 1);
+    viewSeq.current++; // 読み終わる前に保存の返事が来ても、そちらを開かない
+    setAwayError(null);
     const seq = ++detailSeq.current;
     void (async () => {
       try {
@@ -308,6 +318,8 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
 
   function openNew() {
     userChose.current = true;
+    viewSeq.current++;
+    setAwayError(null);
     setEditing(false);
     select({ mode: 'new' });
     startForm(emptyForm(), null);
@@ -348,14 +360,35 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
     else setBar({ message: e.message });
   }
 
-  async function run(task: () => Promise<void>) {
+  /**
+   * 返事の前に別の活動へ移っていた時: 画面は戻さない。同じ活動を開いている時だけ、内容を新しくする。
+   * detailSeq は進めない（移り先を読んでいる途中なら、その結果が後から入る）
+   */
+  async function repliedAway(saved: ActivityDetail) {
+    const now = selectionRef.current;
+    if (now.mode === 'edit' && now.detail.activity.id === saved.activity.id) {
+      setSelection({ mode: 'edit', detail: saved });
+      if (sameForm(formRef.current, baseRef.current.form)) startForm(formOf(saved.activity), saved.activity.version);
+    }
+    await reloadList();
+  }
+
+  /** task の stayed() は、送った時と同じ活動を開いたままか */
+  async function run(task: (stayed: () => boolean) => Promise<void>) {
     if (busy) return;
     setBusy(true);
     setDone(null);
+    setAwayError(null);
+    const view = viewSeq.current;
+    const stayed = () => viewSeq.current === view;
     try {
-      await task();
+      await task(stayed);
     } catch (e) {
-      showFailure(e);
+      if (stayed()) showFailure(e);
+      else {
+        setAwayError(awayMessage(e));
+        void reloadList();
+      }
     } finally {
       setBusy(false);
     }
@@ -368,9 +401,10 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
     const input = normalizeActivity(form);
     const target = selection.mode === 'edit' ? selection.detail.activity : null;
     const version = base.version;
-    void run(async () => {
+    void run(async (stayed) => {
       const saved =
         target ? await updateActivity(target.id, version ?? target.version, input) : await createActivity(input);
+      if (!stayed()) return repliedAway(saved);
       backToEditButton.current = byKeyboard;
       openDetail(saved);
       setDone(target ? '保存しました' : '追加しました');
@@ -381,8 +415,10 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
 
   function toggleCancelled(a: Activity) {
     if (!a.cancelled && !window.confirm('中止にします。後で外せます。中止の間は、出欠を変えられません。')) return;
-    void run(async () => {
-      applyDetail(await changeCancelled(a.id, a.version, !a.cancelled));
+    void run(async (stayed) => {
+      const saved = await changeCancelled(a.id, a.version, !a.cancelled);
+      if (!stayed()) return repliedAway(saved);
+      applyDetail(saved);
       setBar(null);
       setDone(a.cancelled ? '中止を外しました' : '中止にしました');
       await reloadList();
@@ -390,8 +426,10 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
   }
 
   function toggleAbsent(a: Activity, memberId: number, absent: boolean) {
-    void run(async () => {
-      applyDetail(await changeAbsent(a.id, memberId, absent));
+    void run(async (stayed) => {
+      const saved = await changeAbsent(a.id, memberId, absent);
+      if (!stayed()) return repliedAway(saved);
+      applyDetail(saved);
       setBar(null);
       await reloadList();
     });
@@ -416,15 +454,21 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
     const { receivedOn } = paying;
     const target = fees.month;
     const { monthlyFee, feeVersion } = fees;
-    void run(async () => {
+    void run(async (stayed) => {
       try {
         const fresh = await recordPayment(memberId, target, receivedOn, feeVersion);
+        if (!stayed()) {
+          // 返事の会費は前の活動の月の分なので、そのまま入れない。今の活動の月を読み直す
+          setFeeReload((n) => n + 1);
+          return;
+        }
         ++feeSeq.current; // 前に始めた読み込みの結果で、記録の後の会費を上書きしない
         setFees(fresh);
         setPaying(null);
         setBar(null);
         setDone(`${name} さんの ${formatMonth(target)}の会費 ${formatYen(monthlyFee)} を記録しました`);
       } catch (e) {
+        if (!stayed()) throw e; // 移った先の欄や帯には出さない
         if (e instanceof ApiFailure && e.kind === 'validation' && e.fieldErrors.receivedOn) {
           setPaying((p) => p && { ...p, error: e.fieldErrors.receivedOn ?? null });
           return;
@@ -444,11 +488,17 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
     if (!window.confirm(`「${a.title}」を消します。出欠・準備・メモも一緒に消えます。元に戻せません。\n行わない活動は「中止にする」で残せます。`)) {
       return;
     }
-    void run(async () => {
+    void run(async (stayed) => {
       await deleteActivity(a.id, a.version);
-      select({ mode: 'none' });
-      resetMessages();
-      setDone('消しました');
+      // 別の活動へ移っていたら、そのまま。消した活動を開いている時は閉じる
+      const now = selectionRef.current;
+      if (stayed()) {
+        select({ mode: 'none' });
+        resetMessages();
+        setDone('消しました');
+      } else if (now.mode === 'edit' && now.detail.activity.id === a.id) {
+        setSelection({ mode: 'none' });
+      }
       await reloadList();
     });
   }
@@ -472,8 +522,10 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
       return;
     }
     const id = selection.detail.activity.id;
-    void run(async () => {
-      openDetail(await getActivity(id));
+    void run(async (stayed) => {
+      const detail = await getActivity(id);
+      if (!stayed()) return;
+      openDetail(detail);
       await reloadList();
     });
   }
@@ -516,7 +568,10 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
           onSelect={(a) => {
             if (!okToLeave()) return;
             userChose.current = true;
-            void run(async () => openDetail(await getActivity(a.id)));
+            void run(async (stayed) => {
+              const detail = await getActivity(a.id);
+              if (stayed()) openDetail(detail); // 読んでいる間に帯から移っていたら、そちらを残す
+            });
           }}
           onRetry={() => void reloadList()}
         />
@@ -528,6 +583,7 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
       </section>
 
       <section className="right" aria-label="活動の詳細">
+        {awayError && <FailureBar message={awayError} />}
         {bar && (
           <FailureBar
             message={bar.action === 'reloadDetail' && dirty ? `${bar.message}（読み直すと、この画面で書いた内容は消えます）` : bar.message}

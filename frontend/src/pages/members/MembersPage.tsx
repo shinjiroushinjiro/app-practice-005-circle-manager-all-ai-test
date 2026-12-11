@@ -14,6 +14,7 @@ import {
   type MemberInput,
   type MemberStatus,
 } from '../../api/members';
+import { awayMessage } from '../../components/awayMessage';
 import { DirtyNote, saveClass } from '../../components/DirtyNote';
 import { FailureBar } from '../../components/FailureBar';
 import { formatDate, todayInTokyo } from '../../format';
@@ -102,7 +103,13 @@ export function MembersPage({ active }: { active: boolean }) {
     return !dirty || window.confirm('保存していない変更があります。捨てて移りますか？');
   }
 
+  // 返事を待つ間に別の人へ移ったかを、見分ける（#149）。移るたびに増やす
+  const viewSeq = useRef(0);
+  const latest = useRef({ selection, dirty });
+  latest.current = { selection, dirty };
+
   function open(next: Selection) {
+    viewSeq.current++;
     setSelection(next);
     setForm(next.mode === 'edit' ? formOf(next.member) : emptyForm());
     setFieldErrors({});
@@ -127,15 +134,34 @@ export function MembersPage({ active }: { active: boolean }) {
     else setBar({ message: e.message });
   }
 
-  /** 送っている間はボタンを押せなくする（2 度押しを防ぐ） */
-  async function run(task: () => Promise<void>) {
+  /**
+   * 返事の前に別の人へ移っていた時: 画面は戻さない。
+   * 同じ人を開き直していた時だけ（書きかけが無ければ）、返ってきた内容に新しくする
+   */
+  async function repliedAway(saved: Member) {
+    const { selection: now, dirty: writing } = latest.current;
+    if (!writing && now.mode === 'edit' && now.member.id === saved.id) {
+      setSelection({ mode: 'edit', member: saved });
+      setForm(formOf(saved));
+    }
+    await reloadList();
+  }
+
+  /** 送っている間はボタンを押せなくする（2 度押しを防ぐ）。task の stayed() は、送った時と同じ人を開いたままか */
+  async function run(task: (stayed: () => boolean) => Promise<void>) {
     if (busy) return;
     setBusy(true);
     setDone(null);
+    const view = viewSeq.current;
+    const stayed = () => viewSeq.current === view;
     try {
-      await task();
+      await task(stayed);
     } catch (e) {
-      showFailure(e);
+      if (stayed()) showFailure(e);
+      else {
+        setBar({ message: awayMessage(e) });
+        void reloadList();
+      }
     } finally {
       setBusy(false);
     }
@@ -146,11 +172,12 @@ export function MembersPage({ active }: { active: boolean }) {
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) return;
     const input = normalizeMember(form);
-    void run(async () => {
+    void run(async (stayed) => {
       const saved =
         selection.mode === 'edit'
           ? await updateMember(selection.member.id, selection.member.version, input)
           : await createMember(input);
+      if (!stayed()) return repliedAway(saved);
       setSelection({ mode: 'edit', member: saved });
       setForm(formOf(saved));
       setBar(null);
@@ -166,8 +193,9 @@ export function MembersPage({ active }: { active: boolean }) {
     ) {
       return;
     }
-    void run(async () => {
+    void run(async (stayed) => {
       const saved = await changeMemberStatus(member.id, member.version, next);
+      if (!stayed()) return repliedAway(saved);
       // 編集中でまだ保存していない欄（form）は、そのまま残る
       setSelection({ mode: 'edit', member: saved });
       setBar(null);
@@ -184,10 +212,14 @@ export function MembersPage({ active }: { active: boolean }) {
     ) {
       return;
     }
-    void run(async () => {
+    void run(async (stayed) => {
       await deleteMember(member.id, member.version);
-      open({ mode: 'none' });
-      setDone('消しました');
+      // 別の人へ移っていたら、そのまま。消した人を開き直していた時は閉じる
+      const now = latest.current.selection;
+      if (stayed() || (now.mode === 'edit' && now.member.id === member.id)) {
+        open({ mode: 'none' });
+        setDone('消しました');
+      }
       await reloadList();
     });
   }
@@ -203,9 +235,10 @@ export function MembersPage({ active }: { active: boolean }) {
     }
     if (selection.mode !== 'edit') return;
     const id = selection.member.id;
-    void run(async () => {
+    void run(async (stayed) => {
       // 読み直すと、この画面で書いた内容は新しい内容に置きかわる（押す前の文で伝えている）
       const fresh = await getMember(id);
+      if (!stayed()) return;
       open({ mode: 'edit', member: fresh });
       await reloadList();
     });

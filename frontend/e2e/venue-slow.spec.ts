@@ -1,6 +1,6 @@
 // 会場のタブで、送った返事が遅い間に別の欄へ移る場面（#145）。返事が届いても画面を戻さず、書いた内容を消さない。名前・題名はすべて架空。
 import type { APIRequestContext, Page } from '@playwright/test';
-import { addActivityByApi, dayFromToday, expect, resetDb, test } from './fixtures';
+import { addActivityByApi, dayFromToday, expect, hold, resetDb, test } from './fixtures';
 
 test.beforeEach(async ({ request, page }) => {
   await resetDb(request);
@@ -16,21 +16,6 @@ const OTHERS = /\/api\/other-reservations(\/\d+)?(\?[^/]*)?$/;
 const CLOSED = /\/api\/closed-days(\?[^/]*)?$/;
 const OWN = /\/api\/reservations$/;
 const STATUS = /\/api\/reservations\/\d+\/status$/;
-
-/** その宛先の返事を、release() を呼ぶまで止める。status を渡すと、失敗の返事にする */
-async function hold(page: Page, url: RegExp, method: string, status?: number) {
-  let release = () => {};
-  const gate = new Promise<void>((resolve) => (release = resolve));
-  let arrived = () => {};
-  const sent = new Promise<void>((resolve) => (arrived = resolve));
-  await page.route(url, async (route) => {
-    if (route.request().method() !== method) return route.continue();
-    arrived();
-    await gate;
-    return status ? route.fulfill({ status, body: '' }) : route.continue();
-  });
-  return { sent, release: () => release() };
-}
 
 async function open(page: Page) {
   await page.goto('/');
