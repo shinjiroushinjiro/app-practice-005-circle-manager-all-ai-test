@@ -54,6 +54,11 @@ type Selection =
   | { mode: 'other'; item: OtherReservation | null }
   | { mode: 'closed'; item: ClosedDay | null };
 type Bar = { message: string; reload: boolean };
+/** 別の欄へ移った後に届いた、成功の中身。saved が null は、消した */
+type AwayChange =
+  | { kind: 'own'; saved: Reservation }
+  | { kind: 'other'; id: number; saved: OtherReservation | null }
+  | { kind: 'closed'; id: number };
 
 type Kind = 'own' | 'other' | 'closed';
 const ADD_TITLE: Record<Kind, string> = { own: '予約を追加', other: '他団体の予約を記録', closed: '施設の利用不可日を記録' };
@@ -99,6 +104,8 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
   const [otherFill, setOtherFill] = useState<OtherFill | null>(null);
 
   const listSeq = useRef(0);
+  // 右の欄を開き直すたびに増える。返事が届いた時に、まだ同じ欄かを確かめる（#145）
+  const viewSeq = useRef(0);
   const monthRef = useRef(month);
   monthRef.current = month;
 
@@ -109,6 +116,9 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
         ? !sameForm(form, base)
         : panelDirty;
   const onPanelDirty = useCallback((d: boolean) => setPanelDirty(d), []);
+  // 遅れて届いた返事の処理が、今の画面を読むための控え
+  const latest = useRef({ selection, dirty });
+  latest.current = { selection, dirty };
 
   // 部屋は変わらない（4 つで固定）。最初に 1 回だけ読む
   useEffect(() => {
@@ -162,13 +172,16 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
     lastJump.current = jump;
     // 書きかけがあれば、消す前に確かめる。やめたら、会場のタブの書きかけを残す
     if (!okToLeave()) return;
+    const view = viewSeq.current;
     void (async () => {
       try {
         const rs = await listActivityReservations(jump.activityId);
+        if (viewSeq.current !== view) return; // 読んでいる間に別の欄を開いたら、そのまま
         const target = rs.find((r) => isActive(r.status)) ?? rs[rs.length - 1];
         if (!target) {
           // 予約がまだ無い活動: その活動を選んだ「予約を追加」を開く（日付と時刻は活動の値）
           const { activity } = await getActivity(jump.activityId);
+          if (viewSeq.current !== view) return;
           openNew();
           setActivityId(String(activity.id));
           setForm({ roomId: '', reservedOn: activity.heldOn, startTime: hhmm(activity.startTime), endTime: hhmm(activity.endTime) });
@@ -196,6 +209,7 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
   }
 
   function resetMessages() {
+    viewSeq.current++;
     setErrors({});
     setActivityError(undefined);
     setBar(null);
@@ -236,8 +250,10 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
     setBar(null);
     setReloadCount((n) => n + 1);
     if (selection.mode === 'edit') {
+      const view = viewSeq.current;
       try {
         const rs = await listActivityReservations(selection.reservation.activityId);
+        if (viewSeq.current !== view) return;
         const fresh = rs.find((r) => r.id === selection.reservation.id);
         if (fresh) openEdit(fresh);
         else setSelection({ mode: 'none' });
@@ -248,15 +264,50 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
     }
   }
 
-  async function run(task: () => Promise<void>) {
+  /**
+   * 返事の前に別の欄へ移っていた時: 画面は戻さず、一覧を読み直す。失敗は知らせる。
+   * 同じ記録を開き直していた時だけ（書きかけが無ければ）、返ってきた内容に新しくする。
+   */
+  function repliedAway(error: unknown, change?: AwayChange) {
+    setReloadCount((n) => n + 1);
+    if (error) {
+      // 通信の失敗は、保存できたかどうかが分からない（返事だけが届かないことがある）
+      const unknown = !(error instanceof ApiFailure) || error.kind === 'network';
+      setBar({
+        message: unknown
+          ? '前に開いていた欄で送った操作は、できたかどうか分かりません。一覧で確かめてください。'
+          : `前に開いていた欄の操作は、できませんでした。${messageOf(error)}`,
+        reload: false,
+      });
+      return;
+    }
+    const { selection: now, dirty: writing } = latest.current;
+    if (!change || writing) return;
+    if (change.kind === 'own') {
+      if (now.mode === 'edit' && now.reservation.id === change.saved.id) openEdit(change.saved);
+    } else if (change.kind === 'other') {
+      if (now.mode === 'other' && now.item?.id === change.id) {
+        openPanel(change.saved ? { mode: 'other', item: change.saved } : { mode: 'none' });
+      }
+    } else if (now.mode === 'closed' && now.item?.id === change.id) {
+      openPanel({ mode: 'none' });
+    }
+  }
+
+  /** task の stayed() は、送った時と同じ欄を開いたままか */
+  async function run(task: (stayed: () => boolean) => Promise<void>) {
     if (busy) return;
     setBusy(true);
     setDone(null);
     setBar(null);
+    const view = viewSeq.current;
+    const stayed = () => viewSeq.current === view;
     try {
-      await task();
+      await task(stayed);
     } catch (e) {
-      if (e instanceof ApiFailure && e.kind === 'validation') {
+      if (!stayed()) {
+        repliedAway(e);
+      } else if (e instanceof ApiFailure && e.kind === 'validation') {
         const next: ReservationErrors = {};
         for (const k of ['roomId', 'reservedOn', 'startTime', 'endTime'] as const) {
           if (e.fieldErrors[k]) next[k] = e.fieldErrors[k];
@@ -278,11 +329,12 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
     const needActivity = selection.mode === 'new' && activityId === '';
     setActivityError(needActivity ? '活動を選んでください' : undefined);
     if (Object.keys(found).length > 0 || needActivity) return;
-    void run(async () => {
+    void run(async (stayed) => {
       const saved =
         selection.mode === 'edit'
           ? await updateReservation(selection.reservation.id, selection.reservation.version, toInput(form))
           : await createReservation(Number(activityId), toInput(form));
+      if (!stayed()) return repliedAway(null, { kind: 'own', saved });
       openEdit(saved);
       setDone('保存しました');
       if (monthOf(saved.reservedOn) !== monthRef.current) setMonth(monthOf(saved.reservedOn));
@@ -295,6 +347,7 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
       if (busy) return;
       // 確認は run の前に出す（やめても、今出ている知らせを消さない）。不可は経費と関係ないので、すぐ確認する
       if (to === 'REJECTED' && !window.confirm(statusChangeMessage(r, to))) return;
+      const view = viewSeq.current;
       if (to === 'CANCELLED') {
         // 経費に入れてあるかは、開きっぱなしの古い画面の値でなく、今の値を読んで確かめる。
         // 読めなかった時は null（「確かめられなかった」と知らせる）
@@ -302,11 +355,14 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
           (all) => all.find((x) => x.id === r.id) ?? null,
           () => null,
         );
+        // 読んでいる間に別の欄へ移ったら、やめる（移った先で、急に確認を出さない）
+        if (viewSeq.current !== view) return;
         // 他で変えられた後（版が違う）なら、確認せずに送る。API が断り、読み直しの案内が出る
         if ((latest === null || latest.version === r.version) && !window.confirm(statusChangeMessage(latest, to))) return;
       }
-      await run(async () => {
+      await run(async (stayed) => {
         const saved = await changeReservationStatus(r.id, r.version, to);
+        if (!stayed()) return repliedAway(null, { kind: 'own', saved });
         openEdit(saved);
         setDone(`「${STATUS_LABEL[to]}」にしました`);
         setReloadCount((n) => n + 1);
@@ -322,6 +378,8 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
 
   /** 左の一覧の行を選んだ */
   function selectEntry(e: Entry, confirmed = false) {
+    // 開いている他団体・利用不可日の行を押し直しても、何もしない（書いた内容が残ったまま、未保存の扱いだけが消えた）
+    if (e.kind !== 'own' && entryKey(e) === selectedKey) return;
     if (!confirmed && !okToLeave()) return;
     if (e.kind === 'own') openEdit(e.item);
     else if (e.kind === 'other') openPanel({ mode: 'other', item: e.item });
@@ -427,11 +485,11 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
       <section className="left" aria-label="予約の一覧">
         <div className="left-head">
           <span>
-            <button type="button" className="btn quiet" aria-label="前の月" onClick={() => okToLeave() && (setSelection({ mode: 'none' }), setMonth(shiftMonth(month, -1)))}>
+            <button type="button" className="btn quiet" aria-label="前の月" onClick={() => okToLeave() && (openPanel({ mode: 'none' }), setMonth(shiftMonth(month, -1)))}>
               ◀
             </button>{' '}
             {formatMonth(month)}{' '}
-            <button type="button" className="btn quiet" aria-label="次の月" onClick={() => okToLeave() && (setSelection({ mode: 'none' }), setMonth(shiftMonth(month, 1)))}>
+            <button type="button" className="btn quiet" aria-label="次の月" onClick={() => okToLeave() && (openPanel({ mode: 'none' }), setMonth(shiftMonth(month, 1)))}>
               ▶
             </button>
           </span>
@@ -501,6 +559,7 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
             fill={otherFill}
             onDirtyChange={onPanelDirty}
             onChanged={(saved) => panelChanged(saved ? { kind: 'other', item: saved } : null)}
+            onAway={(error, change) => repliedAway(error, change && { kind: 'other', ...change })}
           />
         )}
         {selection.mode === 'closed' && (
@@ -510,6 +569,7 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
             item={selection.item}
             onDirtyChange={onPanelDirty}
             onChanged={(saved) => panelChanged(saved ? { kind: 'closed', item: saved } : null)}
+            onAway={(error, deletedId) => repliedAway(error, deletedId ? { kind: 'closed', id: deletedId } : undefined)}
           />
         )}
         {(selection.mode === 'new' || selection.mode === 'edit') && (
@@ -610,7 +670,7 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
           reloadKey={reloadCount}
           onPick={pickFromTable}
           marker={marker}
-          selectable={selection.mode === 'other' || (selection.mode === 'new' || selection.mode === 'edit' ? editable : false)}
+          selectable={selection.mode === 'other' || (selection.mode === 'new' || selection.mode === 'edit' ? editable && !busy : false)}
           ignoreOwnId={current?.id ?? null}
           onSelect={pickRange}
         />

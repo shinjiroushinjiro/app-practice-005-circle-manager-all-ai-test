@@ -13,6 +13,7 @@ import { DirtyNote, saveClass } from '../../components/DirtyNote';
 import { RoomTag } from '../../components/RoomTag';
 import { FailureBar } from '../../components/FailureBar';
 import { emptyForm, sameForm, validateReservation, type ReservationErrors, type ReservationForm } from './reservation';
+import { useShown } from './useShown';
 
 export const LABEL_MAX = 30;
 
@@ -27,6 +28,8 @@ type Props = {
   item: OtherReservation | null;
   /** 保存・消した後（一覧を読み直し、結果を選ぶ）。消した時は null */
   onChanged: (saved: OtherReservation | null) => void;
+  /** 返事の前に別の欄へ移っていた時（画面は戻さない）。失敗なら error、直した・消したなら change を渡す */
+  onAway: (error: unknown, change?: { id: number; saved: OtherReservation | null }) => void;
   /** 書きかけがあるか（親が、移る前に確かめるために読む） */
   onDirtyChange: (dirty: boolean) => void;
 };
@@ -41,7 +44,8 @@ const startOf = (item: OtherReservation | null): FormWithLabel =>
       }
     : { form: emptyForm(), label: '' };
 
-export function OtherPanel({ fill, rooms, item, onChanged, onDirtyChange }: Props) {
+export function OtherPanel({ fill, rooms, item, onChanged, onAway, onDirtyChange }: Props) {
+  const shown = useShown();
   const [base] = useState(() => startOf(item));
   const seenFill = useRef(fill?.nonce ?? 0);
   const [form, setForm] = useState(base.form);
@@ -87,7 +91,8 @@ export function OtherPanel({ fill, rooms, item, onChanged, onDirtyChange }: Prop
     try {
       await task();
     } catch (e) {
-      fail(e);
+      if (shown.current) fail(e);
+      else onAway(e);
     } finally {
       setBusy(false);
     }
@@ -109,7 +114,8 @@ export function OtherPanel({ fill, rooms, item, onChanged, onDirtyChange }: Prop
       const saved = item
         ? await updateOtherReservation(item.id, item.version, input)
         : await createOtherReservation(input);
-      onChanged(saved);
+      if (shown.current) onChanged(saved);
+      else onAway(null, item ? { id: item.id, saved } : undefined);
     });
   }
 
@@ -117,7 +123,8 @@ export function OtherPanel({ fill, rooms, item, onChanged, onDirtyChange }: Prop
     if (!item || !window.confirm('この他団体の予約の記録を消します。元には戻せません。')) return;
     void run(async () => {
       await deleteOtherReservation(item.id, item.version);
-      onChanged(null);
+      if (shown.current) onChanged(null);
+      else onAway(null, { id: item.id, saved: null });
     });
   }
 
