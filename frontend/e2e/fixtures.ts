@@ -1,5 +1,5 @@
 // すべての画面テストで使う土台。テストはここから test と expect を読み込む（@playwright/test から直接読み込まない）。#19
-import { test as base, expect, type APIRequestContext } from '@playwright/test';
+import { test as base, expect, type APIRequestContext, type Page } from '@playwright/test';
 
 const ALLOWED_HOST = '127.0.0.1';
 
@@ -23,6 +23,21 @@ export { expect };
 export async function resetDb(request: APIRequestContext) {
   const res = await request.post('/api/e2e/reset');
   expect(res.status()).toBe(204);
+}
+
+/** その宛先の返事を、release() を呼ぶまで止める（遅い返事の場面）。status を渡すと、失敗の返事にする */
+export async function hold(page: Page, url: RegExp, method: string, status?: number) {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  let arrived = () => {};
+  const sent = new Promise<void>((resolve) => (arrived = resolve));
+  await page.route(url, async (route) => {
+    if (route.request().method() !== method) return route.continue();
+    arrived();
+    await gate;
+    return status ? route.fulfill({ status, body: '' }) : route.continue();
+  });
+  return { sent, release: () => release() };
 }
 
 /** 日本の「今日」から n 日後を 2026-12-09 の形で（マイナスなら前） */

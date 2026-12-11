@@ -19,6 +19,7 @@ import {
   type ReservationStatus,
   type Room,
 } from '../../api/reservations';
+import { awayMessage } from '../../components/awayMessage';
 import { DirtyNote, saveClass } from '../../components/DirtyNote';
 import { FailureBar } from '../../components/FailureBar';
 import { formatDay, formatMonth, formatYen, monthOf, shiftMonth, todayInTokyo } from '../../format';
@@ -271,14 +272,7 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
   function repliedAway(error: unknown, change?: AwayChange) {
     setReloadCount((n) => n + 1);
     if (error) {
-      // 通信の失敗は、保存できたかどうかが分からない（返事だけが届かないことがある）
-      const unknown = !(error instanceof ApiFailure) || error.kind === 'network';
-      setBar({
-        message: unknown
-          ? '前に開いていた欄で送った操作は、できたかどうか分かりません。一覧で確かめてください。'
-          : `前に開いていた欄の操作は、できませんでした。${messageOf(error)}`,
-        reload: false,
-      });
+      setBar({ message: awayMessage(error), reload: false });
       return;
     }
     const { selection: now, dirty: writing } = latest.current;
