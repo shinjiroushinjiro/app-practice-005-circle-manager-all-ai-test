@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>デザイン案 2: 空きの表を中心に（架空まなびサークル）</title>
+<style>
+/* 案 2: 配置も変える。メニューと「気をつけること」を左の柱に、空きの表を上に大きく置く。データはすべて架空。 */
+:root {
+  --ink: #17283d; --muted: #546378; --line: #d3dbe4; --ground: #f1f3f6; --surface: #fff; --rail: #17324f;
+  --blue: #1b5e9e; --blue-bg: #e4eff9;
+  --red: #a8261d; --red-bg: #fcebe9;
+  --amber: #6f5200; --amber-bg: #fff3cc;
+  --s: 13px; --m: 15px; --l: 18px; --xl: 22px;
+  font-family: 'BIZ UDPGothic', 'Yu Gothic UI', Meiryo, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font-size: var(--m); min-width: 1024px; font-variant-numeric: tabular-nums; display: flex; min-height: 100vh; }
+button { font: inherit; color: inherit; }
+aside { width: 190px; flex: none; background: var(--rail); color: #fff; padding: 16px 12px; }
+h1 { font-size: var(--m); line-height: 1.5; margin: 0 0 16px; }
+nav button { display: block; width: 100%; height: 40px; text-align: left; padding: 0 12px; margin-bottom: 4px; border: 1px solid #5d7894; border-radius: 6px; background: transparent; color: #fff; }
+nav button.on { background: #fff; border-color: #fff; color: var(--rail); font-weight: bold; }
+aside h4 { font-size: var(--s); margin: 24px 0 8px; }
+.notice { display: block; width: 100%; text-align: left; background: var(--red-bg); color: var(--red); border: 0; border-radius: 6px; padding: 8px 10px; margin-bottom: 6px; font-size: var(--s); line-height: 1.5; }
+main { flex: 1; padding: 16px 20px; min-width: 0; }
+.panel { background: var(--surface); border-radius: 8px; padding: 14px 18px; }
+.btn { height: 36px; padding: 0 14px; border: 1px solid var(--blue); border-radius: 6px; background: var(--surface); color: var(--blue); }
+.btn.main { background: var(--blue); color: #fff; font-weight: bold; }
+.btn.danger { border-color: var(--red); color: var(--red); }
+.btn:disabled { border-color: var(--line); background: var(--ground); color: #8a94a3; }
+.bar { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+.bar h2 { font-size: var(--xl); margin: 0 12px 0 0; }
+.box { height: 36px; border: 1px solid #b9c4d0; border-radius: 6px; padding: 7px 10px; min-width: 88px; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; }
+.axis { position: relative; margin-left: 130px; height: 18px; font-size: var(--s); color: var(--muted); }
+.axis i { position: absolute; font-style: normal; transform: translateX(-50%); }
+.room { display: flex; border-top: 1px solid #9aa6b4; }
+.room > div:first-child { width: 130px; flex: none; padding: 5px 4px; font-size: var(--s); }
+.room small { color: var(--muted); display: block; }
+.track { position: relative; flex: 1; height: 44px; background: repeating-linear-gradient(90deg, #c3ccd6 0 1px, transparent 1px calc(100% / 7)); }
+.closed { background: repeating-linear-gradient(135deg, var(--red-bg) 0 6px, #fff 6px 12px); }
+.closed > span { position: absolute; left: 8px; top: 13px; font-size: var(--s); color: var(--red); }
+.slot { position: absolute; top: 8px; height: 28px; border-radius: 4px; font-size: var(--s); padding: 4px 6px; white-space: nowrap; overflow: hidden; }
+.other { background: #e3e6ea; border: 1px solid #6b7480; }
+.pending { background: var(--amber-bg); border: 2px dashed var(--amber); color: var(--amber); }
+.below { display: flex; gap: 16px; margin-top: 16px; align-items: flex-start; }
+.left { width: 270px; flex: none; padding: 0; }
+.month { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.date { background: var(--ground); font-size: var(--s); font-weight: bold; padding: 4px 14px; }
+.row { padding: 8px 14px; border-bottom: 1px solid var(--line); border-left: 4px solid transparent; }
+.row small { display: block; font-size: var(--s); color: var(--muted); }
+.row.on { background: var(--blue-bg); border-left-color: var(--blue); }
+.right { flex: 1; min-width: 0; }
+.right h3 { font-size: var(--l); margin: 0 0 14px; }
+h3 em { font-style: normal; font-size: var(--s); background: var(--amber-bg); color: var(--amber); border-radius: 4px; padding: 3px 10px; margin-left: 10px; vertical-align: 2px; }
+.fields { display: flex; gap: 10px; flex-wrap: wrap; }
+label { display: block; font-size: var(--s); color: var(--muted); margin-bottom: 4px; }
+.fee { margin: 12px 0; }
+.fee b { font-size: var(--xl); margin: 0 6px; }
+.warn { background: var(--amber-bg); color: var(--amber); border-radius: 6px; padding: 8px 12px; margin-bottom: 12px; }
+.actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.state { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 14px; }
+.hint { font-size: var(--s); color: var(--muted); margin: 8px 0 0; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>架空まなびサークル<br>運営管理</h1>
+  <nav><button>活動</button><button>メンバー</button><button>会費</button><button class="on">会場</button><button>収支</button></nav>
+  <h4>気をつけること</h4>
+  <button class="notice">12/13(日) 架空の次の読書会の準備<br>未完了 2 件</button>
+  <button class="notice">11 月の会費の未払い<br>3 人 = 9,000 円</button>
+  <button class="notice">申請中の予約 1 件</button>
+</aside>
+<main>
+  <div class="panel">
+    <div class="bar"><h2>12/13(日) の空き</h2><button class="btn">◀ 前の日</button><div class="box" style="min-width:140px">2026/12/13</div><button class="btn">次の日 ▶</button><button class="btn">今日</button></div>
+    <div class="axis"><i style="left:0">8</i><i style="left:14.28%">10</i><i style="left:28.57%">12</i><i style="left:42.85%">14</i><i style="left:57.14%">16</i><i style="left:71.42%">18</i><i style="left:85.71%">20</i><i style="left:99%">22</i></div>
+    <div class="room"><div><i class="dot" style="background:#2e7d32"></i>小会議室<small>6 名</small></div><div class="track closed"><span>利用不可（全部の部屋）・架空の年末点検</span></div></div>
+    <div class="room"><div><i class="dot" style="background:#7b3fa0"></i>第 1 会議室<small>10 名</small></div><div class="track closed"><span>利用不可（全部の部屋）・架空の年末点検</span><div class="slot other" style="left:35.7%;width:14.3%">他団体</div><div class="slot pending" style="left:78.6%;width:14.3%">申請中</div></div></div>
+    <div class="room"><div><i class="dot" style="background:#8a5523"></i>第 2 会議室<small>20 名</small></div><div class="track closed"><span>利用不可（全部の部屋）・架空の年末点検</span></div></div>
+    <div class="room"><div><i class="dot" style="background:#00838f"></i>多目的室<small>30 名</small></div><div class="track closed"><span>利用不可（全部の部屋）・架空の年末点検</span></div></div>
+    <p class="hint">空いている所をなぞると、下の入力欄に時間が入ります。</p>
+  </div>
+  <div class="below">
+    <div class="panel left">
+      <div class="month"><button class="btn" aria-label="前の月">◀</button><b>12 月</b><button class="btn" aria-label="次の月">▶</button><button class="btn main">＋ 追加</button></div>
+      <div class="date">12/13(日)</div>
+      <div class="row">終日　全部の部屋<small><b style="color:var(--red)">利用不可</b>　架空の年末点検</small></div>
+      <div class="row">13:00〜15:00<small><i class="dot" style="background:#7b3fa0"></i>第 1 会議室　他団体</small></div>
+      <div class="row on">19:00〜21:00<small><i class="dot" style="background:#7b3fa0"></i>第 1 会議室　<b style="color:var(--amber)">申請中</b></small></div>
+    </div>
+    <div class="panel right">
+      <h3>架空の次の読書会の予約<em>申請中</em></h3>
+      <div class="fields">
+        <div><label>部屋（必須）</label><div class="box" style="min-width:250px">第 1 会議室（10 名・2 時間 500 円）</div></div>
+        <div><label>日付（必須）</label><div class="box" style="min-width:130px">2026/12/13</div></div>
+        <div><label>開始</label><div class="box">19:00</div></div>
+        <div><label>終了</label><div class="box">21:00</div></div>
+      </div>
+      <p class="fee">料金<b>500 円</b></p>
+      <div class="warn"><b>注意（保存はできます）</b>　この日は利用不可日です（架空の年末点検）</div>
+      <button class="btn main" disabled>保存</button>
+      <div class="state">
+        <div class="actions"><button class="btn">確定にする</button><button class="btn danger">不可にする</button><button class="btn danger">キャンセルにする</button></div>
+        <p class="hint">不可・キャンセルにすると、元には戻せません。</p>
+      </div>
+    </div>
+  </div>
+</main>
+</body>
+</html>
