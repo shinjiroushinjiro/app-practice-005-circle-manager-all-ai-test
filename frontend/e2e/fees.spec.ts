@@ -55,6 +55,24 @@ test('出席して払っていない人を未払いに出し、受け取りを�
   await expect(area(page)).toContainText('受け取り 1 人 ＝ 3,000 円');
 });
 
+test('これから（参加予定）の行は黄色で、「受け取る」は未払いの行と同じ位置（D-67・#160）', async ({ page, request }) => {
+  await openLastMonth(page, request);
+  const [y, m] = dayFromToday(0).split('-').map(Number) as [number, number];
+  const nextMonth = new Date(Date.UTC(y, m, 10)).toISOString().slice(0, 7);
+  await addActivityByApi(request, '架空の次の会', `${nextMonth}-10`);
+  const button = row(page, '架空 出田').getByRole('button', { name: /受け取る/ });
+  await expect(row(page, '架空 出田')).toContainText('未払い');
+  const unpaidBox = await button.boundingBox();
+
+  await area(page).getByRole('button', { name: '次の月' }).click();
+  await area(page).getByRole('button', { name: '次の月' }).click();
+  await expect(row(page, '架空 出田')).toContainText('これから（参加予定）');
+  await expect(row(page, '架空 出田')).toHaveCSS('background-color', 'rgb(255, 246, 214)');
+  const plannedBox = await button.boundingBox();
+  if (!unpaidBox || !plannedBox) throw new Error('ボタンが見えない');
+  expect(Math.abs(unpaidBox.x - plannedBox.x)).toBeLessThanOrEqual(1);
+});
+
 test('会費の列は名前のすぐ右。長い名前と多い日付でも、1024px で受け取りの欄がはみ出さない（#133）', async ({ page, request }) => {
   await page.setViewportSize({ width: 1024, height: 720 });
   const name = `架空${'長'.repeat(48)}`; // 名前の上限の 50 文字

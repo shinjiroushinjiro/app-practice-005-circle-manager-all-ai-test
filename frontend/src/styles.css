@@ -5,6 +5,8 @@
   --yellow: #8a6d00;
   --yellow-bg: #fff6d6;
   --orange: #b34700;
+  --pink: #ad1457; /* 長く欠席 */
+  --pink-bg: #fbd9ee; /* 未払い・欠席の赤い背景と見分けられるよう、紫寄りのピンク */
   --blue: #1565c0;
   --blue-bg: #e3f0fc;
   --gray: #6b6b6b;
@@ -73,7 +75,13 @@ tr.absent-row { background: var(--red-bg); }
 .status-REJECTED, .status-CANCELLED, .status-OTHER { color: var(--gray); }
 .status-CLOSED { color: #b3261e; }
 /* 追加する種類の切り替え。ボタン形で、選んでいるものは青の塗りつぶし（#141） */
-fieldset.kinds { border: 0; margin: 0 0 12px; padding: 0; display: flex; gap: 8px; flex-wrap: wrap; }
+fieldset.kinds { border: 0; margin: 0; padding: 0; display: flex; gap: 8px; flex-wrap: wrap; }
+/* 下の欄との間を詰める（#160）。書きかけの知らせの場所（1 行）が、そのまま間になる */
+fieldset.kinds + .dirty-note { margin: 0; padding-top: 0; padding-bottom: 0; font-size: 13px; }
+fieldset.kinds + .fee-line { margin-top: 12px; } /* 他団体の欄は、説明の文が先に来る */
+fieldset.kinds + .fee-line + .dirty-note { margin: 0; padding-top: 0; padding-bottom: 0; font-size: 13px; }
+fieldset.kinds + .fee-line + .dirty-note + .inline-fields label { margin-top: 0; }
+fieldset.kinds + .dirty-note + div > label:first-child, fieldset.kinds + .dirty-note + .inline-fields label { margin-top: 0; }
 fieldset.kinds legend { font-size: 13px; color: #555; padding: 0; margin-bottom: 5px; }
 .note.warn { background: #fff6dd; border-left: 4px solid #d9a400; padding: 6px 10px; }
 .fee-line { margin: 4px 0 8px; }
@@ -118,8 +126,8 @@ table { border-collapse: collapse; width: 100%; }
 th, td { border-bottom: 1px solid var(--line); padding: 5px 8px; text-align: left; font-size: 14px; }
 th { background: #f6f6f6; font-weight: normal; color: #555; }
 
-/* 参加状況と最後の出席（#32）。「長く欠席」= 在籍で長く出席していない（D-21）。橙の枠の札で、文字でも伝える（黄色は休止の行） */
-.warn-cell { background: #fff; color: var(--orange); border: 1px solid var(--orange); font-size: 12px; margin-left: 6px; padding: 0 5px; border-radius: 3px; white-space: nowrap; }
+/* 参加状況と最後の出席（#32）。「長く欠席」= 在籍で長く出席していない（D-21）。ピンクの札と帯で、文字でも伝える（黄色は休止の行。#160） */
+.warn-cell { background: var(--pink-bg); color: var(--pink); border: 1px solid var(--pink); font-size: 12px; margin-left: 6px; padding: 0 5px; border-radius: 3px; white-space: nowrap; }
 .row.paused { background: var(--yellow-bg); }
 .row.paused:hover, .row.paused[aria-current='true'] { background: #ffefb3; }
 .paused-key { background: var(--yellow-bg); padding: 0 4px; border-radius: 3px; }
@@ -138,7 +146,7 @@ input:not([type='checkbox']):not([type='radio']), select { box-sizing: border-bo
 /* 例外: 表や一覧の行の中・文の横・知らせの帯のボタンは、文の高さに合わせて小さいまま。入力中の行（受け取り・準備の編集）はそろえる */
 table .btn, .tasks .btn, .err .btn, .notice-bar .btn, .btn.small { min-height: 0; font-size: inherit; }
 .pay-form .btn, .task:has(input.name) .btn { min-height: var(--control); font-size: 16px; }
-.warn-line { background: var(--yellow-bg); color: var(--yellow); padding: 4px 8px; border-radius: 3px; }
+.warn-line { background: var(--pink-bg); color: var(--pink); padding: 4px 8px; border-radius: 3px; }
 .year-switch { display: flex; gap: 10px; align-items: center; margin: 8px 0 4px; }
 table.participation th, table.participation td { text-align: center; padding: 6px 4px; font-size: 16px; }
 table.participation tr.month-head th { font-size: 14px; }
@@ -188,6 +196,9 @@ table.history th:nth-child(3), table.history td:nth-child(3) { min-width: 4.5em;
 /* マウスを乗せた行が分かるように、上下に線を引く。未払い・欠席の背景の色は残す */
 .fee-table tbody tr:hover > *, .attend-table tbody tr:hover > * { box-shadow: inset 0 2px 0 var(--blue), inset 0 -2px 0 var(--blue); }
 .fee-table tr.unpaid { background: var(--red-bg); }
+.fee-table tr.planned { background: var(--yellow-bg); } /* これから（参加予定） */
+/* 状態の文の幅をそろえて、「受け取る」が同じ位置に来るようにする（#160） */
+.fee-state { display: inline-block; min-width: 10.5em; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* 日ごとの空きの表（R-8）。色だけでなく、枠の線・模様・文字でも区別する */

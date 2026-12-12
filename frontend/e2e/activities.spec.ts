@@ -31,7 +31,7 @@ test('追加すると在籍の人が参加予定になり、欠席を押すと�
 
   await page.goto('/');
   await list(page).getByRole('button', { name: '＋ 追加' }).click();
-  await page.getByLabel('日付（必須）').fill(dayFromToday(3));
+  await detail(page).getByLabel('日付（必須）').fill(dayFromToday(3));
   await page.getByLabel(/^題名/).fill('架空の勉強会');
   await page.getByRole('button', { name: '追加する' }).click();
   await expect(detail(page).getByRole('status')).toHaveText('追加しました');
@@ -56,8 +56,8 @@ test('時刻の間違いは、送らずに欄の近くに赤で出す', async ({
   await page.goto('/');
   await list(page).getByRole('button', { name: '＋ 追加' }).click();
   await page.getByLabel(/^題名/).fill('架空の会');
-  await page.getByLabel('開始（15 分ごと）').fill('20:00');
-  await page.getByLabel('終了').fill('19:00');
+  await detail(page).getByLabel('開始（15 分ごと）').fill('20:00');
+  await detail(page).getByLabel('終了').fill('19:00');
   await page.getByRole('button', { name: '追加する' }).click();
 
   await expect(page.getByText('終了は開始より後にしてください')).toBeVisible();
@@ -173,7 +173,7 @@ test('追加の途中で日付だけ変えても、別の活動を選ぶ前に�
   await page.goto('/');
   await expect(detail(page).getByRole('heading', { level: 2 })).toContainText('架空の会');
   await list(page).getByRole('button', { name: '＋ 追加' }).click();
-  await page.getByLabel('日付（必須）').fill(dayFromToday(20));
+  await detail(page).getByLabel('日付（必須）').fill(dayFromToday(20));
 
   let asked = '';
   page.once('dialog', (d) => {
@@ -183,7 +183,7 @@ test('追加の途中で日付だけ変えても、別の活動を選ぶ前に�
   await list(page).getByRole('button', { name: /架空の会/ }).click();
   await expect.poll(() => asked).toContain('保存していない変更があります');
   await expect(detail(page).getByRole('heading', { level: 2 })).toHaveText('活動を追加');
-  await expect(page.getByLabel('日付（必須）')).toHaveValue(dayFromToday(20));
+  await expect(detail(page).getByLabel('日付（必須）')).toHaveValue(dayFromToday(20));
 });
 
 test('開いた直後に「追加」を押して書き始めたら、次の活動の自動の選択で消さない', async ({ page, request }) => {

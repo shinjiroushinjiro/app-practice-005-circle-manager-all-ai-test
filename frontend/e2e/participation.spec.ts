@@ -38,6 +38,9 @@ test('最後の出席を一覧に出し、長く休んでいる在籍の人だ�
   await awayRow.click();
   await expect(box(page)).toContainText(`最後の出席: ${slash(dayFromToday(-40))}`);
   await expect(box(page)).toContainText('30 日以上、出席していません');
+  // 札と帯はピンク（休止の行の黄色と区別する。D-67）
+  await expect(awayRow.locator('.warn-cell')).toHaveCSS('background-color', 'rgb(251, 217, 238)');
+  await expect(box(page).locator('.warn-line')).toHaveCSS('background-color', 'rgb(251, 217, 238)');
   await page.screenshot({ path: 'test-results/participation-away.png', fullPage: true });
 });
 
@@ -81,7 +84,7 @@ test('参加状況は年ごとに、出席回数／対象回数で見せる（�
   await page.screenshot({ path: 'test-results/participation-year.png', fullPage: true });
 });
 
-test('活動のタブで欠席にしてから戻ると、最後の出席・黄の印・参加状況が新しくなる', async ({ page, request }) => {
+test('活動のタブで欠席にしてから戻ると、最後の出席・長く欠席の札・参加状況が新しくなる', async ({ page, request }) => {
   const m = await addMemberByApi(request, '架空 戻里', dayFromToday(-90));
   await addActivityByApi(request, '架空の読書会（前）', dayFromToday(-40));
   const recent = await addActivityByApi(request, '架空の読書会（後）', dayFromToday(-3));

@@ -80,6 +80,12 @@ test('ボタンを Enter で押した後も、フォーカスが残る', async (
   const soon = await addActivityByApi(request, '架空の次の読書会', dayFromToday(0));
   await request.post(`/api/activities/${soon}/tasks`, { data: { content: '資料を印刷する' } });
   await request.post('/api/opening-balance', { data: { startMonth: dayFromToday(-60).slice(0, 7), amount: 50_000 } });
+  const rooms = (await (await request.get('/api/rooms')).json()) as { id: number; name: string }[];
+  const roomId = rooms.find((r) => r.name === '第 1 会議室')!.id;
+  const reserved = await request.post('/api/reservations', {
+    data: { activityId: soon, roomId, reservedOn: dayFromToday(0), startTime: '19:00', endTime: '21:00' },
+  });
+  expect(reserved.status()).toBe(201);
   page.on('dialog', (d) => void d.accept());
   await page.goto('/');
   await expect(page.getByText('読み込み中')).toHaveCount(0);
@@ -110,7 +116,10 @@ test('ボタンを Enter で押した後も、フォーカスが残る', async (
   await press(page, '会費: 前の月', button('前の月'));
 
   await page.getByRole('tab', { name: '会場' }).click();
+  // 追加の欄は最初から出ている。予約を開くと「＋ 追加」が出て、押すと消える（D-67）
+  await press(page, '会場: 一覧の予約を開く', button(/第 1 会議室/));
   await press(page, '会場: ＋ 追加', button('＋ 追加'));
+  await press(page, '会場: 他団体の予約に切り替える', button('他団体の予約'));
   await press(page, '会場: 次の日', button('次の日'));
 
   await page.getByRole('tab', { name: '収支' }).click();

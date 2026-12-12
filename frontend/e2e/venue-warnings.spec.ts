@@ -1,7 +1,7 @@
 // 会場予約 その 3（R-5 重なりの警告・R-7 活動とのずれ・R-8 日ごとの空きの表、D-45〜D-52、#74）を、
 // 本物の画面 → API → テスト専用の DB の道で確かめる。団体名・題名・理由はすべて架空。
 import type { APIRequestContext, Page } from '@playwright/test';
-import { addActivityByApi, addMemberByApi, dayFromToday, expect, resetDb, test } from './fixtures';
+import { addActivityByApi, addMemberByApi, dayFromToday, expect, resetDb, showAddPanel, test } from './fixtures';
 
 const NETWORK = 'サーバーにつながりませんでした';
 
@@ -9,7 +9,6 @@ test.beforeEach(async ({ request }) => {
   await resetDb(request);
 });
 
-const list = (page: Page) => page.getByRole('region', { name: '予約の一覧' });
 const detail = (page: Page) => page.getByRole('region', { name: '予約の詳細' });
 const table = (page: Page) => page.getByTestId('day-table');
 const warnings = (page: Page) => page.getByTestId('venue-warnings');
@@ -43,7 +42,9 @@ async function reserveByApi(request: APIRequestContext, activityId: number, room
 }
 
 async function startNew(page: Page, activity: RegExp, room: string) {
-  await list(page).getByRole('button', { name: '＋ 追加' }).click();
+  await showAddPanel(page);
+  await expect(detail(page).getByLabel('活動（必須）').locator('option', { hasText: activity }).first()).toBeAttached();
+  await expect(detail(page).getByLabel('部屋（必須）').locator('option', { hasText: room }).first()).toBeAttached();
   const options = await detail(page).getByLabel('活動（必須）').locator('option').allTextContents();
   await detail(page).getByLabel('活動（必須）').selectOption({ label: options.find((o) => activity.test(o)) ?? '' });
   await detail(page).getByLabel('部屋（必須）').selectOption({ label: (await detail(page).getByLabel('部屋（必須）').locator('option').allTextContents()).find((o) => o.startsWith(room)) ?? '' });
@@ -254,10 +255,11 @@ test('活動の日付・時刻を変えると、会場の箱がずれを知ら�
   await expect(box.getByTestId('venue-mismatch')).toHaveCount(0);
 
   // 活動を、別の時刻に直す（画面から）
-  await page.getByRole('button', { name: '編集' }).click();
-  await page.getByLabel('開始（15 分ごと）').fill('10:00');
-  await page.getByLabel('終了').fill('12:00');
-  await page.getByRole('button', { name: '保存' }).click();
+  const activity = page.getByRole('region', { name: '活動の詳細' });
+  await activity.getByRole('button', { name: '編集' }).click();
+  await activity.getByLabel('開始（15 分ごと）').fill('10:00');
+  await activity.getByLabel('終了').fill('12:00');
+  await activity.getByRole('button', { name: '保存', exact: true }).click();
   await expect(box.getByTestId('venue-mismatch')).toContainText('活動の日付・時刻とずれています');
   await expect(box.getByTestId('venue-mismatch')).toContainText('予約は自動では変わりません');
   await expect(box.getByText('19:00〜21:00 第 1 会議室')).toBeVisible(); // 予約は、そのまま

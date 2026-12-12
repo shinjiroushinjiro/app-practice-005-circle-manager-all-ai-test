@@ -1,6 +1,6 @@
 // 会場予約 その 2（R-3 他団体の予約・R-4 施設の利用不可日、D-43・D-44、#72）を、本物の画面 → API → テスト専用の DB の道で確かめる。団体名・理由はすべて架空。
 import type { Dialog, Page } from '@playwright/test';
-import { dayFromToday, expect, resetDb, test } from './fixtures';
+import { dayFromToday, expect, resetDb, showAddPanel, test } from './fixtures';
 
 const NETWORK = 'サーバーにつながりませんでした';
 
@@ -13,7 +13,7 @@ const detail = (page: Page) => page.getByRole('region', { name: '予約の詳細
 const openVenue = (page: Page) => page.getByRole('tab', { name: '会場' }).click();
 
 async function startAdd(page: Page, kind: '他団体の予約' | '施設の利用不可日') {
-  await list(page).getByRole('button', { name: '＋ 追加' }).click();
+  await showAddPanel(page);
   await detail(page).getByRole('button', { name: kind, exact: true }).click();
 }
 

@@ -54,6 +54,15 @@ export async function addMemberByApi(request: APIRequestContext, name: string, j
   return ((await res.json()) as { id: number }).id;
 }
 
+/**
+ * 会場のタブで、予約の追加の欄を出す。何も開いていない時は最初から出ていて、ボタンが無い（D-67）。
+ * 予約や記録を開いた後は、「＋ 追加」で戻る
+ */
+export async function showAddPanel(page: Page) {
+  const button = page.getByRole('region', { name: '予約の一覧' }).getByRole('button', { name: '＋ 追加' });
+  if ((await button.count()) > 0) await button.click();
+}
+
 /** API で活動を作り、id を返す */
 export async function addActivityByApi(request: APIRequestContext, title: string, heldOn: string, startTime = '19:00') {
   const res = await request.post('/api/activities', {
