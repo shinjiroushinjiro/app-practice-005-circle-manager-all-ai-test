@@ -1,6 +1,6 @@
 // 会場予約 その 1（R-1・R-2・R-6、D-39〜D-42、#68）を、本物の画面 → API → テスト専用の DB の道で確かめる。名前・題名はすべて架空。
 import type { APIRequestContext, Page } from '@playwright/test';
-import { addActivityByApi, dayFromToday, expect, resetDb, test } from './fixtures';
+import { addActivityByApi, dayFromToday, expect, resetDb, showAddPanel, test } from './fixtures';
 
 const NETWORK = 'サーバーにつながりませんでした';
 
@@ -29,12 +29,14 @@ async function reserveByApi(request: APIRequestContext, activityId: number, room
 }
 
 async function fillNew(page: Page, activity: RegExp, room: string) {
-  await list(page).getByRole('button', { name: '＋ 追加' }).click();
+  await showAddPanel(page);
   await detail(page).getByLabel('活動（必須）').selectOption({ label: await optionLabel(page, activity) });
   await detail(page).getByLabel('部屋（必須）').selectOption({ label: await optionLabel(page, new RegExp(room), '部屋（必須）') });
 }
 
 async function optionLabel(page: Page, pattern: RegExp, label = '活動（必須）'): Promise<string> {
+  // 追加の欄は最初から出るので、選び肢が読み込まれるのを待ってから読む
+  await expect(detail(page).getByLabel(label).locator('option', { hasText: pattern }).first()).toBeAttached();
   const labels = await detail(page).getByLabel(label).locator('option').allTextContents();
   const found = labels.find((l) => pattern.test(l));
   if (!found) throw new Error(`選び肢が無い: ${pattern}`);
@@ -120,7 +122,14 @@ test('入力の間違いは、送らずに欄の近くに出す', async ({ page,
   await addActivityByApi(request, '架空の読書会', dayFromToday(3));
   await page.goto('/');
   await openVenue(page);
-  await list(page).getByRole('button', { name: '＋ 追加' }).click();
+  // 何も押さなくても、追加の欄が出ていて、「＋ 追加」は無い（D-67・#160）
+  await expect(detail(page).getByRole('heading', { name: '予約を追加' })).toBeVisible();
+  await expect(list(page).getByRole('button', { name: '＋ 追加' })).toHaveCount(0);
+  // 「追加するもの」と「活動」の間は詰まっている
+  const kindBox = await detail(page).getByRole('button', { name: '他団体の予約', exact: true }).boundingBox();
+  const labelBox = await detail(page).getByText('活動（必須）', { exact: true }).boundingBox();
+  if (!kindBox || !labelBox) throw new Error('ボタンか見出しが見えない');
+  expect(labelBox.y - (kindBox.y + kindBox.height)).toBeLessThan(30);
   await detail(page).getByLabel('開始（15 分ごと）').fill('19:00');
   await detail(page).getByLabel('終了').fill('18:00');
   await detail(page).getByRole('button', { name: '追加する' }).click();

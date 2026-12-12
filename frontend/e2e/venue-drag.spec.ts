@@ -1,7 +1,7 @@
 // 会場予約 その 5（A5・B4。#115）: 空きの表をなぞって（ドラッグ・キーボード）時間を選ぶ・日付の移動・重なりを途中で見せる。
 // 本物の画面 → API → テスト専用の DB の道で確かめる。団体名・題名はすべて架空。
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
-import { addActivityByApi, dayFromToday, expect, resetDb, test } from './fixtures';
+import { addActivityByApi, dayFromToday, expect, resetDb, showAddPanel, test } from './fixtures';
 
 test.beforeEach(async ({ request }) => {
   await resetDb(request);
@@ -27,7 +27,8 @@ async function otherByApi(request: APIRequestContext, room: number, day: string,
 }
 
 async function startNew(page: Page, activity: RegExp) {
-  await list(page).getByRole('button', { name: '＋ 追加' }).click();
+  await showAddPanel(page);
+  await expect(detail(page).getByLabel('活動（必須）').locator('option', { hasText: activity }).first()).toBeAttached();
   const options = await detail(page).getByLabel('活動（必須）').locator('option').allTextContents();
   await detail(page).getByLabel('活動（必須）').selectOption({ label: options.find((o) => activity.test(o)) ?? '' });
 }
@@ -135,7 +136,6 @@ test('なぞれる間も、表の中の予約ボタンは、キーボードの E
   await otherByApi(request, await roomId(request, '第 1 会議室'), day, '12:00', '14:00', '架空の囲碁クラブ');
   await page.goto('/');
   await openVenue(page);
-  await list(page).getByRole('button', { name: '＋ 追加' }).click();
   await table(page).getByLabel('日付').fill(day);
 
   // 重なりに入って、元のますに戻る → 赤の知らせは消える
@@ -168,7 +168,8 @@ test('日付は「前の日」「次の日」「今日」で動かせる（A5）
   await expect(date).toHaveValue(dayFromToday(1));
   await table(page).getByRole('button', { name: '今日' }).click();
   await expect(date).toHaveValue(dayFromToday(0));
-  // 何も開いていない間は、なぞれない理由を文で知らせる
+  // なぞれない欄（利用不可日）では、理由を文で知らせる
+  await detail(page).getByRole('button', { name: '施設の利用不可日', exact: true }).click();
   await expect(guide(page)).toContainText('追加する（または開く）と、この表の空いている所をなぞって');
   await expect(table(page).getByRole('group', { name: /時間を選ぶ/ })).toHaveCount(0);
 });

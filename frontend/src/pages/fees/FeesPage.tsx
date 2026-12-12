@@ -362,7 +362,7 @@ function FeeTable({ data, paying, busy, onStart, onChangeDate, onSave, onCancel 
       </thead>
       <tbody>
         {data.rows.map((row) => (
-          <tr key={row.memberId} className={row.fee === 'UNPAID' ? 'unpaid' : undefined}>
+          <tr key={row.memberId} className={rowClass(row)}>
             <th scope="row">
               <span className="member-name">
                 {row.name}
@@ -399,6 +399,12 @@ function FeeTable({ data, paying, busy, onStart, onChangeDate, onSave, onCancel 
   );
 }
 
+/** 行の背景の色。未払いは赤、これから（参加予定）は黄。色だけでなく、行の中の文でも伝える */
+function rowClass(row: FeeRow): string | undefined {
+  if (row.fee === 'UNPAID') return 'unpaid';
+  return row.payment || row.fee === 'NONE' ? undefined : 'planned';
+}
+
 function FeeCellView({ row, busy, onStart }: { row: FeeRow; busy: boolean; onStart: (row: FeeRow) => void }) {
   if (row.payment) {
     return (
@@ -410,7 +416,9 @@ function FeeCellView({ row, busy, onStart }: { row: FeeRow; busy: boolean; onSta
   if (row.fee === 'NONE') return <span className="gray">集めない（出席なし）</span>;
   return (
     <span>
-      {row.fee === 'UNPAID' ? <span className="red">未払い</span> : <span className="gray">これから（参加予定）</span>}{' '}
+      <span className="fee-state">
+        {row.fee === 'UNPAID' ? <span className="red">未払い</span> : <span className="gray">これから（参加予定）</span>}
+      </span>{' '}
       <button type="button" className="btn" disabled={busy} onClick={() => onStart(row)} aria-label={`${row.name} さんの会費を受け取る`}>
         受け取る
       </button>

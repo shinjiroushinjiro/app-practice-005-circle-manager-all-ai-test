@@ -130,7 +130,7 @@ test('入力の間違いは、保存の前に理由を出す。初期残高の�
   await openBalance(page);
   await balance(page).getByRole('button', { name: '＋ 経費を足す' }).click();
   await page.getByLabel('金額（円・必須）').fill('0');
-  await page.getByLabel('日付（必須）').fill(`${Number(thisMonth().slice(0, 4)) - 1}-01-05`);
+  await balance(page).getByLabel('日付（必須）').fill(`${Number(thisMonth().slice(0, 4)) - 1}-01-05`);
   await page.getByRole('button', { name: '追加する', exact: true }).click();
   await expect(page.locator('#expense-amount-err')).toHaveText('金額は 1〜1,000,000 円です');
   await expect(page.locator('#expense-date-err')).toContainText('より前の日付は入れられません');
