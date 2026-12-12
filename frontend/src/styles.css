@@ -146,6 +146,15 @@ table.participation tr.month-head:not(:first-child) th { border-top: 2px solid v
 table.participation tfoot th { text-align: right; }
 table.participation tfoot td { background: #f6f6f6; }
 table.participation caption { text-align: left; caption-side: bottom; }
+/* メンバーの詳細の表は、横に広げず左に詰める（#158） */
+table.participation, table.history { width: auto; }
+table.participation th, table.participation td { min-width: 4.5em; }
+table.history th, table.history td { padding-right: 24px; }
+/* 今年の表と、前の年の表で、列の位置がそろうようにする */
+table.history th:nth-child(1), table.history td:nth-child(1) { min-width: 7em; }
+table.history th:nth-child(2), table.history td:nth-child(2) { min-width: 6.5em; }
+table.history th:nth-child(3), table.history td:nth-child(3) { min-width: 4.5em; }
+.past-toggle { display: block; margin: 10px 0 6px; }
 /* 「気をつけること」の帯（H-2、#41）。どのタブでも上に出す */
 .notice-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 6px 16px; background: #fff; border-bottom: 1px solid var(--line); font-size: 14px; }
 .notice { border: 1px solid var(--red); background: var(--red-bg); color: inherit; border-radius: 4px; padding: 2px 10px; }

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { ApiFailure, NETWORK_MESSAGE } from '../../api/client';
 import { deletePayment, listPayments, type MemberPayment } from '../../api/fees';
 import type { Member } from '../../api/members';
-import { formatDate, formatMonth, formatYen } from '../../format';
+import { formatDate, formatMonth, formatYen, todayInTokyo } from '../../format';
 
 type Load = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ok'; data: MemberPayment[] };
 
@@ -18,6 +18,7 @@ export function PaymentHistoryBox({ member, refreshKey }: Props) {
   const [retry, setRetry] = useState(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
+  const [showPast, setShowPast] = useState(false); // 今年より前の支払いを開いているか（#158）
 
   useEffect(() => {
     // 最後に始めた読み込みの結果だけを入れる（遅れて返った古い結果は捨てる）
@@ -55,6 +56,47 @@ export function PaymentHistoryBox({ member, refreshKey }: Props) {
     }
   }
 
+  // 対象の月の年（1〜12 月の区切り。D-66）で分ける。先の年の分（前払い）は、今年と一緒に上に出す
+  const thisYear = Number(todayInTokyo().slice(0, 4));
+  const all = load.state === 'ok' ? load.data : [];
+  const recent = all.filter((p) => Number(p.targetMonth.slice(0, 4)) >= thisYear);
+  const past = all.filter((p) => Number(p.targetMonth.slice(0, 4)) < thisYear);
+
+  const table = (rows: MemberPayment[], label: string) => (
+    <table className="history" aria-label={label}>
+      <thead>
+        <tr>
+          <th scope="col">対象の月</th>
+          <th scope="col">受け取った日</th>
+          <th scope="col">金額</th>
+          <th scope="col">
+            <span className="sr-only">取り消し</span>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((p) => (
+          <tr key={p.id}>
+            <td>{formatMonth(p.targetMonth)}</td>
+            <td>{formatDate(p.receivedOn)}</td>
+            <td>{formatYen(p.amount)}</td>
+            <td>
+              <button
+                type="button"
+                className="btn quiet"
+                disabled={busy}
+                onClick={() => void remove(p)}
+                aria-label={`${formatMonth(p.targetMonth)}の記録を取り消す`}
+              >
+                取り消す
+              </button>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+
   return (
     <section className="box" aria-label="会費の支払い">
       <h3>会費の支払い</h3>
@@ -83,38 +125,17 @@ export function PaymentHistoryBox({ member, refreshKey }: Props) {
         (load.data.length === 0 ? (
           <p className="gray">支払いの記録はありません。</p>
         ) : (
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">対象の月</th>
-                <th scope="col">受け取った日</th>
-                <th scope="col">金額</th>
-                <th scope="col">
-                  <span className="sr-only">取り消し</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {load.data.map((p) => (
-                <tr key={p.id}>
-                  <td>{formatMonth(p.targetMonth)}</td>
-                  <td>{formatDate(p.receivedOn)}</td>
-                  <td>{formatYen(p.amount)}</td>
-                  <td>
-                    <button
-                      type="button"
-                      className="btn quiet"
-                      disabled={busy}
-                      onClick={() => void remove(p)}
-                      aria-label={`${formatMonth(p.targetMonth)}の記録を取り消す`}
-                    >
-                      取り消す
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <>
+            {recent.length > 0 ? table(recent, `${thisYear} 年からの支払い`) : <p className="gray">{thisYear} 年の支払いの記録はありません。</p>}
+            {past.length > 0 && (
+              <>
+                <button type="button" className="btn past-toggle" aria-expanded={showPast} onClick={() => setShowPast(!showPast)}>
+                  {thisYear - 1} 年以前の記録（{past.length} 件）<span aria-hidden="true">{showPast ? '▲' : '▼'}</span>
+                </button>
+                {showPast && table(past, `${thisYear - 1} 年以前の支払い`)}
+              </>
+            )}
+          </>
         ))}
       <div className="note">受け取りは、会費のタブか、活動の出欠の表で記録します。取り消すと、その月は未払いに戻ります。</div>
     </section>
