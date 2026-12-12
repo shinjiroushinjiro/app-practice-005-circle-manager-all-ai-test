@@ -361,7 +361,7 @@ export function BalancePage({ active, prefill = null, dirtyRef }: Props) {
   const thisYear = Number(todayInTokyo().slice(0, 4));
 
   return (
-    <section className="right" aria-label="収支">
+    <section className="right balance-page" aria-label="収支">
       {bar && (
         <FailureBar message={bar.message} actionLabel={bar.reload ? '読み直す' : undefined} onAction={onBarReload} disabled={busy} />
       )}
@@ -377,11 +377,9 @@ export function BalancePage({ active, prefill = null, dirtyRef }: Props) {
               <button type="button" className="btn" disabled={busy || month >= '2100-12'} aria-label="次の月" onClick={() => moveMonth(shiftMonth(month, 1))}>
                 ▶
               </button>
-              {month !== thisMonth && (
-                <button type="button" className="btn quiet" disabled={busy} onClick={() => moveMonth(thisMonth)}>
-                  今月へ
-                </button>
-              )}
+              <button type="button" className="btn now" disabled={busy || month === thisMonth} onClick={() => moveMonth(thisMonth)}>
+                今月
+              </button>
             </>
           ) : (
             <>
@@ -392,11 +390,9 @@ export function BalancePage({ active, prefill = null, dirtyRef }: Props) {
               <button type="button" className="btn" disabled={busy || year >= 2100} aria-label="次の年" onClick={() => moveYear(year + 1)}>
                 ▶
               </button>
-              {year !== thisYear && (
-                <button type="button" className="btn quiet" disabled={busy} onClick={() => moveYear(thisYear)}>
-                  今年へ
-                </button>
-              )}
+              <button type="button" className="btn now" disabled={busy || year === thisYear} onClick={() => moveYear(thisYear)}>
+                今年
+              </button>
             </>
           )}
         </div>
@@ -529,7 +525,7 @@ function MonthView(p: MonthProps) {
         <b className={b.unpaidCount > 0 ? 'red' : undefined}>
           {b.unpaidCount} 人 ＝ {formatYen(b.unpaidAmount)}
         </b>
-        <span className="gray">　（{formatMonth(b.month)}に出席した人の分。参考の数字で、収入・差額・繰越には入りません。受け取ると、受け取った日の月の収入に入ります）</span>
+        <span className="gray unpaid-note">※ {formatMonth(b.month)}に出席した人の分。参考の数字で、収入・差額・繰越には入りません。受け取ると、受け取った日の月の収入に入ります。</span>
       </p>
       <div className="grid2">
         <section className="box" aria-label="支出の一覧">

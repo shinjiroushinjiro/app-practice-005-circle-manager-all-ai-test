@@ -22,14 +22,15 @@ import {
 import { awayMessage } from '../../components/awayMessage';
 import { DirtyNote, saveClass } from '../../components/DirtyNote';
 import { FailureBar } from '../../components/FailureBar';
-import { formatDay, formatMonth, formatYen, monthOf, shiftMonth, todayInTokyo } from '../../format';
+import { formatDay, formatMonth, formatYen, monthOf, shiftDay, shiftMonth, timeInTokyo, todayInTokyo } from '../../format';
+import { useNow } from '../../useNow';
 import { ClosedPanel } from './ClosedPanel';
 import { DayTable, type DayPick } from './DayTable';
 import { OtherPanel, type OtherFill } from './OtherPanel';
 import { ReservationForm } from './ReservationForm';
 import { ReservationList } from './ReservationList';
 import { useReservationCheck } from './useReservationCheck';
-import { WarningNote } from './WarningNote';
+import { isTaken, WarningNote } from './WarningNote';
 import {
   STATUS_ACTION,
   STATUS_LABEL,
@@ -63,7 +64,12 @@ type AwayChange =
   | { kind: 'other'; id: number; saved: OtherReservation | null }
   | { kind: 'closed'; id: number };
 
+/** 追加した内容を見せてから、追加の欄へ戻すまでの時間（D-70） */
+const RETURN_MS = 2500;
+
 type Kind = 'own' | 'other' | 'closed';
+/** 追加した直後の控え。view はその時の欄、text は戻った後に出す知らせ */
+type Back = { view: number; kind: Kind; text: string };
 const ADD_TITLE: Record<Kind, string> = { own: '予約を追加', other: '他団体の予約を記録', closed: '施設の利用不可日を記録' };
 
 type Props = {
@@ -103,9 +109,19 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [reloadCount, setReloadCount] = useState(0);
-  const [tableDate, setTableDate] = useState(() => todayInTokyo());
+  const now = useNow();
+  const today = todayInTokyo(now);
+  // 表の日付。自分で選ぶまでは今日で、22 時を過ぎたら明日（D-71）
+  const [chosenDate, setTableDate] = useState<string | null>(null);
+  const tableDate = chosenDate ?? (timeInTokyo(now) >= '22:00' ? shiftDay(today, 1) : today);
+  // 表をなぞって時間を決めた後は、活動を選んでも、その時間を活動の値で上書きしない
+  const dragged = useRef(false);
   // 表をなぞって決めた時間（他団体の予約の入力欄へ渡す。nonce が増えるたびに入れ直す）
   const [otherFill, setOtherFill] = useState<OtherFill | null>(null);
+  // 他団体・利用不可日の欄の「リセット」で、欄を作り直すための番号
+  const [resetCount, setResetCount] = useState(0);
+  const [back, setBack] = useState<Back | null>(null); // 追加の欄へ戻る予定
+  const [added, setAdded] = useState<string | null>(null); // 戻った後に出す「追加しました」
 
   const listSeq = useRef(0);
   // 右の欄を開き直すたびに増える。返事が届いた時に、まだ同じ欄かを確かめる（#145）
@@ -204,6 +220,20 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
     // 合図が来た時だけ動かす
   }, [jump]);
 
+  // 追加した後、少し見せてから追加の欄へ戻る。その間に右側を触ったら戻らない（onPointerDownCapture・onKeyDownCapture）。
+  // 別の欄へ移っていた時と、書き始めていた時も、戻らない
+  useEffect(() => {
+    if (!back) return;
+    const timer = setTimeout(() => {
+      setBack(null);
+      if (viewSeq.current !== back.view || latest.current.dirty) return;
+      if (back.kind === 'own') openNew();
+      else openPanel({ mode: back.kind, item: null });
+      setAdded(back.text);
+    }, RETURN_MS);
+    return () => clearTimeout(timer);
+  }, [back]);
+
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -221,6 +251,8 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
     setActivityError(undefined);
     setBar(null);
     setDone(null);
+    setBack(null);
+    setAdded(null);
   }
 
   function openNew() {
@@ -230,6 +262,7 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
     setActivityId('');
     setForm(emptyForm());
     setBase(emptyForm());
+    dragged.current = false;
   }
 
   function openEdit(r: Reservation) {
@@ -246,7 +279,7 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
     setActivityId(id);
     setActivityError(undefined);
     const a = (activities ?? []).find((x) => String(x.id) === id);
-    if (a) setForm((f) => ({ ...f, reservedOn: a.heldOn, startTime: hhmm(a.startTime), endTime: hhmm(a.endTime) }));
+    if (a && !dragged.current) setForm((f) => ({ ...f, reservedOn: a.heldOn, startTime: hhmm(a.startTime), endTime: hhmm(a.endTime) }));
   }
 
   function showFailure(e: unknown, reloadable = true) {
@@ -331,6 +364,7 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
   }
 
   function save() {
+    if (dayLocked) return;
     const found = validateReservation(form);
     setErrors(found);
     const needActivity = selection.mode === 'new' && activityId === '';
@@ -344,6 +378,10 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
       if (!stayed()) return repliedAway(null, { kind: 'own', saved });
       openEdit(saved);
       setDone('保存しました');
+      if (selection.mode === 'new') {
+        const text = `追加しました: ${formatDay(saved.reservedOn)} ${hhmm(saved.startTime)}〜${hhmm(saved.endTime)} ${saved.roomName}`;
+        setBack({ view: viewSeq.current, kind: 'own', text });
+      }
       if (monthOf(saved.reservedOn) !== monthRef.current) setMonth(monthOf(saved.reservedOn));
       else setReloadCount((n) => n + 1);
     });
@@ -383,10 +421,18 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
     setSelection(next);
   }
 
+  /** 追加の欄の「リセット」: 消す前に確かめる（「追加する」の隣なので、押し間違いで消えないように。D-69） */
+  function resetAdd() {
+    if (!window.confirm('書いた内容を消して、最初の状態に戻します。よろしいですか？')) return;
+    if (selection.mode === 'new') return openNew();
+    openPanel(selection);
+    setResetCount((n) => n + 1);
+  }
+
   /** 左の一覧の行を選んだ */
   function selectEntry(e: Entry, confirmed = false) {
     // 開いている他団体・利用不可日の行を押し直しても、何もしない（書いた内容が残ったまま、未保存の扱いだけが消えた）
-    if (e.kind !== 'own' && entryKey(e) === selectedKey) return;
+    if (e.kind !== 'own' && entryKey(e) === selectedKey) return setBack(null); // 読んでいるので、追加の欄へは戻さない
     if (!confirmed && !okToLeave()) return;
     if (e.kind === 'own') openEdit(e.item);
     else if (e.kind === 'other') openPanel({ mode: 'other', item: e.item });
@@ -411,7 +457,15 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
     }
     const day = saved.kind === 'closed' ? saved.item.closedOn : saved.kind === 'other' ? saved.item.reservedOn : '';
     if (day && monthOf(day) !== monthRef.current) setMonth(monthOf(day));
+    // 追加の欄で保存した時だけ、少し見せてから追加の欄へ戻る
+    const created = adding;
     openPanel(saved.kind === 'closed' ? { mode: 'closed', item: saved.item } : { mode: 'other', item: saved.kind === 'other' ? saved.item : null });
+    if (!created || saved.kind === 'own') return;
+    const text =
+      saved.kind === 'closed'
+        ? `追加しました: ${formatDay(day)} の利用不可日`
+        : `追加しました: ${formatDay(day)} ${hhmm(saved.item.startTime)}〜${hhmm(saved.item.endTime)} ${saved.item.roomName}（他団体）`;
+    setBack({ view: viewSeq.current, kind: saved.kind, text });
   }
 
   const entries = useMemo<Entry[] | null>(
@@ -437,6 +491,13 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
   const addingKind = selection.mode === 'new' ? 'own' : selection.mode === 'other' ? 'other' : 'closed';
   const current = selection.mode === 'edit' ? selection.reservation : null;
   const editable = selection.mode === 'new' || (current !== null && isActive(current.status));
+  // 当日と過ぎた日には、自分たちの予約は取れない（D-72）。保存の前に、日付の欄で知らせる。
+  // 当日になった予約の、時刻や部屋の直しはできる（日付を変えた時だけ確かめる）
+  const dayLocked =
+    editable && form.reservedOn !== '' && form.reservedOn <= today && (selection.mode === 'new' || form.reservedOn !== base.reservedOn);
+  // 表の日が当日・過ぎた日の時は、自分たちの予約はなぞれない（他団体の予約の記録は、できる）
+  const ownMode = selection.mode === 'new' || selection.mode === 'edit';
+  const tableLocked = ownMode && tableDate !== '' && tableDate <= today;
   // 新しく登録する時: 選んだ活動に、有効な予約がもう一覧にあれば、先に気づかせる（間違える前に。D-41）
   const duplicate =
     selection.mode === 'new' && activityId !== ''
@@ -469,14 +530,23 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
       ? { roomId: Number(form.roomId), start: form.startTime, end: form.endTime }
       : null;
 
-  /** 表をなぞって時間を決めた（A5）: いま開いている入力欄に、部屋・日付・開始・終了を入れる。保存はボタン */
-  function pickRange(roomId: number, start: string, end: string) {
+  /**
+   * 表をなぞって時間を決めた（A5）: 入力欄に、部屋・日付・開始・終了を入れる。保存はボタン。
+   * 予約を開いている時は、その予約は変えずに、新しい予約の追加へ切り替える（D-73）
+   */
+  function pickRange(roomId: number, start: string, end: string): boolean {
     if (selection.mode === 'other') {
       setOtherFill((f) => ({ roomId, reservedOn: tableDate, startTime: start, endTime: end, nonce: (f?.nonce ?? 0) + 1 }));
-      return;
+      return true;
     }
+    if (selection.mode === 'edit') {
+      if (!okToLeave()) return false;
+      openNew();
+    }
+    dragged.current = true;
     setForm((f) => ({ ...f, roomId: String(roomId), reservedOn: tableDate, startTime: start, endTime: end }));
     setDone(null);
+    return true;
   }
 
   /** 表の予約を押した: 左の一覧のその行を開く（D-51）。書きかけがあれば、確かめる */
@@ -499,6 +569,9 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
             <button type="button" className="btn quiet" aria-label="次の月" onClick={() => okToLeave() && (openNew(), setMonth(shiftMonth(month, 1)))}>
               ▶
             </button>
+            <button type="button" className="btn now" disabled={month === monthOf(todayInTokyo())} onClick={() => okToLeave() && (openNew(), setMonth(monthOf(todayInTokyo())))}>
+              今月
+            </button>
           </span>
           {/* 追加の欄が出ている間は要らない。予約や記録を開いた時だけ、追加へ戻るボタンを出す */}
           {!adding && (
@@ -516,7 +589,7 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
         />
       </section>
 
-      <section className="right" aria-label="予約の詳細">
+      <section className="right" aria-label="予約の詳細" onPointerDownCapture={() => setBack(null)} onKeyDownCapture={() => setBack(null)}>
         {bar && (
           <FailureBar
             message={bar.reload && dirty ? `${bar.message}（読み直すと、この画面で書いた内容は消えます）` : bar.message}
@@ -528,7 +601,17 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
         {/* 追加の時の見出しは、ここで「追加するもの」の上に出す（各欄は、記録を開いた時だけ自分の見出しを出す） */}
         {adding && (
           <>
-            <h2 className="detail-title">{ADD_TITLE[addingKind]}</h2>
+            {/* 書きかけの知らせは見出しの横（下の欄との間を広げずに、知らせの上下を空ける。D-69） */}
+            <div className="title-row">
+              <h2 className="detail-title">{ADD_TITLE[addingKind]}</h2>
+              {added && !dirty ? (
+                <span className="ok" role="status">
+                  {added}
+                </span>
+              ) : (
+                <DirtyNote dirty={dirty} />
+              )}
+            </div>
             <fieldset className="kinds">
               <legend>追加するもの</legend>
               {(
@@ -554,7 +637,8 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
         )}
         {selection.mode === 'other' && (
           <OtherPanel
-            key={`other-${selection.item?.id ?? 'new'}-${selection.item?.version ?? 0}`}
+            key={`other-${selection.item?.id ?? 'new'}-${selection.item?.version ?? 0}-${resetCount}`}
+            onReset={resetAdd}
             rooms={rooms}
             item={selection.item}
             fill={otherFill}
@@ -566,7 +650,8 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
         )}
         {selection.mode === 'closed' && (
           <ClosedPanel
-            key={`closed-${selection.item?.id ?? 'new'}`}
+            key={`closed-${selection.item?.id ?? 'new'}-${resetCount}`}
+            onReset={resetAdd}
             rooms={rooms}
             item={selection.item}
             onDirtyChange={onPanelDirty}
@@ -577,20 +662,22 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
         {(selection.mode === 'new' || selection.mode === 'edit') && (
           <>
             {current && (
-              <h2 className="detail-title">
-                {current.activityTitle}の予約
-                <span className={`status status-${current.status}`}>　{STATUS_LABEL[current.status]}</span>
-              </h2>
+              <div className="title-row">
+                <h2 className="detail-title">
+                  {current.activityTitle}の予約
+                  <span className={`status status-${current.status}`}>　{STATUS_LABEL[current.status]}</span>
+                </h2>
+                {editable && <DirtyNote dirty={dirty} />}
+              </div>
             )}
             {current && !isActive(current.status) && (
               <div className="note">
                 {STATUS_LABEL[current.status]}の予約は、直せません。同じ活動に、別の予約を作れます（{formatDay(current.reservedOn)}・{formatYen(current.fee)}）。
               </div>
             )}
-            {editable && <DirtyNote dirty={dirty} />}
             <ReservationForm
               form={form}
-              errors={errors}
+              errors={dayLocked ? { ...errors, reservedOn: '当日と過ぎた日は、予約できません。明日以降の日にしてください' } : errors}
               disabled={busy || !editable}
               rooms={rooms}
               activities={activities}
@@ -610,7 +697,7 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
             {editable && <WarningNote warnings={check.warnings} failed={check.failed} />}
             {editable && (
               <div className="actions">
-                <button type="button" className={saveClass(dirty)} disabled={busy || !dirty || Boolean(duplicate)} onClick={save}>
+                <button type="button" className={saveClass(dirty)} disabled={busy || !dirty || dayLocked || Boolean(duplicate) || isTaken(check.warnings)} onClick={save}>
                   {selection.mode === 'new' ? '追加する' : '保存'}
                 </button>
                 {busy && <span className="gray">送っています…</span>}
@@ -618,6 +705,12 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
                   <span className="ok" role="status">
                     {done}
                   </span>
+                )}
+                {/* 「追加する」と押し間違えないように、右のはしに置く */}
+                {selection.mode === 'new' && (
+                  <button type="button" className="btn reset" disabled={busy || !dirty} onClick={resetAdd}>
+                    リセット
+                  </button>
                 )}
               </div>
             )}
@@ -672,9 +765,11 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
           reloadKey={reloadCount}
           onPick={pickFromTable}
           marker={marker}
-          selectable={selection.mode === 'other' ? !otherBusy : selection.mode === 'new' || selection.mode === 'edit' ? editable && !busy : false}
-          sending={selection.mode === 'other' ? otherBusy : (selection.mode === 'new' || selection.mode === 'edit') && busy}
-          ignoreOwnId={current?.id ?? null}
+          selectable={selection.mode === 'other' ? !otherBusy : ownMode && !busy && !tableLocked}
+          sending={selection.mode === 'other' ? otherBusy : ownMode && busy}
+          now={now}
+          locked={tableLocked}
+          startsNew={selection.mode === 'edit'}
           onSelect={pickRange}
         />
       </section>

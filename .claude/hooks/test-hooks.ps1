@@ -83,6 +83,45 @@ Test-Hook $s $onBranch pass "git commit -m `"`$(cat <<'EOF'`nline > x`nEOF`n)`""
 Test-Hook $s $onBranch pass 'echo a > C:\temp\scratchpad\x.txt'
 Test-Hook $s $onBranch block '' 'not json'
 
+$h = 'block-personal-path.ps1'
+# 試す文字は、つなげて作る（このファイル自身が、止める対象にならないように）
+$homePath = 'C:\Us' + 'ers\kakuu\memo.txt'
+function New-PushRepo($Name, $Line) {
+    $repo = Join-Path $base $Name
+    git init -q -b feature/1-x $repo
+    $git = @('-C', $repo, '-c', 'user.name=kakuu', '-c', 'user.email=kakuu@example.invalid')
+    [IO.File]::WriteAllText((Join-Path $repo 'a.md'), "first`n")
+    git @git add a.md
+    git @git commit -q -m first
+    git @git update-ref refs/remotes/origin/main HEAD
+    [IO.File]::WriteAllText((Join-Path $repo 'b.md'), "$Line`n")
+    git @git add b.md
+    git @git commit -q -m second
+    return $repo
+}
+$dirty = New-PushRepo 'push-dirty' "場所: $homePath"
+$clean = New-PushRepo 'push-clean' '場所: C:\Users\… は伏せ字'
+Test-Hook $h $dirty block 'git push -u origin feature/1-x'
+Test-Hook $h $clean pass 'git push -u origin feature/1-x'
+Test-Hook $h $clean block "gh pr create --title a --body `"場所は $homePath`""
+Test-Hook $h $clean pass 'gh pr create --title a --body "ふつうの本文"'
+$body = Join-Path $base 'body.md'
+[IO.File]::WriteAllText($body, "場所は $homePath")
+Test-Hook $h $clean block "gh issue create --title a --body-file '$body'"
+Test-Hook $h $clean block "gh issue create --title a --body=`"場所は $homePath`""
+Test-Hook $h $clean block "gh issue create --title a --body-file='$body'"
+Test-Hook $h $onBranch block "git -C '$dirty' push origin feature/1-x"
+# 今いない枝にあるコミットも調べる
+git -C $dirty switch -q -c other origin/main
+Test-Hook $h $dirty block 'git push origin feature/1-x'
+# このフックのファイル自身を送っても、止まらない
+$self = New-PushRepo 'push-self' 'x'
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot $h) -Destination (Join-Path $self 'hook.ps1')
+git -C $self add hook.ps1
+git -C $self -c user.name=kakuu -c user.email=kakuu@example.invalid commit -q -m hook
+Test-Hook $h $self pass 'git push -u origin feature/1-x'
+Test-Hook $h $clean block '' 'not json'
+
 Remove-Item -LiteralPath $base -Recurse -Force
 "失敗: $script:failed 件"
 if ($script:failed -gt 0) { exit 1 }

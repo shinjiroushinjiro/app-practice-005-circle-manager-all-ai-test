@@ -77,7 +77,7 @@ class ReservationWarningTests {
 	}
 
 	@Test
-	void 他団体の予約と重なると警告し_保存はできる_ぴったり接するのは数えない() {
+	void 他団体の予約と重なると警告し_保存は断る_ぴったり接するのは数えない() {
 		long a = activity();
 		other(room1, "10:00", "12:00", "架空の団体");
 		long b = activity();
@@ -87,11 +87,92 @@ class ReservationWarningTests {
 		assertThat(check(b, room1, "10:15", "10:30", null)).hasSize(1); // 中に入る
 		assertThat(check(b, room1, "09:00", "13:00", null)).hasSize(1); // 外を覆う
 
-		JsonNode overlap = body(create(a, room1, "11:00", "13:00"), 201); // 警告があっても保存できる
-		assertThat(types(overlap.get("warnings"))).containsExactly("OTHER_OVERLAP");
-		assertThat(overlap.get("warnings").get(0).get("message").asString()).contains("架空の団体");
-		assertThat(overlap.get("warnings")).hasSize(2); // 重なりと、活動（19:00）とのずれ
-		assertThat(count("SELECT count(*) FROM reservations WHERE owner = 'OWN'")).isEqualTo(1);
+		assertThat(check(a, room1, "11:00", "13:00", null).get(0).get("message").asString()).contains("架空の団体");
+		JsonNode refused = body(create(a, room1, "11:00", "13:00"), 400); // D-70: 1 つの部屋の同じ時間は 1 組だけ
+		assertThat(refused.toString()).contains("startTime", "架空の団体");
+		assertThat(count("SELECT count(*) FROM reservations WHERE owner = 'OWN'")).isZero();
+		body(create(a, room1, "12:00", "14:00"), 201); // 接するだけなら作れる
+	}
+
+	@Test
+	void 自分たちの予約どうしも重ねられず_直しても重ねられない_キャンセルした時間は使える() {
+		long a = activity();
+		long b = activity();
+		long first = body(create(a, room1, "10:00", "12:00"), 201).get("id").asLong();
+		body(create(b, room1, "11:00", "13:00"), 400);
+		long second = body(create(b, room1, "14:00", "16:00"), 201).get("id").asLong();
+		body(put("/api/reservations/" + second, Map.of("roomId", room1, "reservedOn", day.toString(), "startTime", "11:00",
+				"endTime", "13:00", "version", 0)), 400);
+		assertThat(count("SELECT count(*) FROM reservations WHERE start_time = '14:00' AND version = 0")).isEqualTo(1);
+		body(status(first, "CANCELLED", 0), 200);
+		body(put("/api/reservations/" + second, Map.of("roomId", room1, "reservedOn", day.toString(), "startTime", "11:00",
+				"endTime", "13:00", "version", 0)), 200);
+	}
+
+	@Test
+	void 他団体の記録も_自分たちや別の団体の予約と重ねられない_自分自身は直せる() {
+		long a = activity();
+		body(create(a, room1, "10:00", "12:00"), 201);
+		body(post("/api/other-reservations", otherBody("11:00", "13:00")), 400);
+		long id = body(post("/api/other-reservations", otherBody("12:00", "14:00")), 201).get("id").asLong();
+		body(post("/api/other-reservations", otherBody("13:00", "15:00")), 400);
+
+		Map<String, Object> move = new HashMap<>(otherBody("12:00", "13:00"));
+		move.put("version", 0);
+		body(put("/api/other-reservations/" + id, move), 200);
+		Map<String, Object> onOwn = new HashMap<>(otherBody("11:00", "13:00"));
+		onOwn.put("version", 1);
+		body(put("/api/other-reservations/" + id, onOwn), 400);
+		assertThat(count("SELECT count(*) FROM reservations WHERE owner = 'OTHER'")).isEqualTo(1);
+	}
+
+	@Test
+	void 前からある重なりは_確定にできないが_キャンセルはできる() {
+		long a = activity();
+		long id = body(create(a, room1, "10:00", "12:00"), 201).get("id").asLong();
+		other(room1, "11:00", "13:00", "架空の団体"); // 禁止する前の記録の代わりに、DB へ直接入れる
+		body(status(id, "CONFIRMED", 0), 409);
+		body(status(id, "CANCELLED", 0), 200);
+	}
+
+	@Test
+	void 前からある重なりの他団体の記録も_団体名だけなら直せる_時間を重なる形に変えるのは断る() {
+		body(create(activity(), room1, "10:00", "12:00"), 201);
+		other(room1, "11:00", "13:00", "架空の団体"); // 禁止する前の記録の代わりに、DB へ直接入れる
+		long id = count("SELECT id FROM reservations WHERE owner = 'OTHER'");
+
+		Map<String, Object> rename = new HashMap<>(otherBody("11:00", "13:00"));
+		rename.put("label", "架空の団体（名前を直した）");
+		rename.put("version", 0);
+		body(put("/api/other-reservations/" + id, rename), 200);
+		Map<String, Object> move = new HashMap<>(otherBody("11:00", "14:00"));
+		move.put("version", 1);
+		body(put("/api/other-reservations/" + id, move), 400);
+	}
+
+	@Test
+	void 同じ時間への予約が同時に届いても_通るのは1つ() throws Exception {
+		try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+			for (int round = 0; round < 5; round++) {
+				jdbc.sql("DELETE FROM reservations").update();
+				long a = activity();
+				long b = activity();
+				var start = new java.util.concurrent.CountDownLatch(1);
+				var results = new java.util.ArrayList<java.util.concurrent.Future<Integer>>();
+				for (long activityId : List.of(a, b)) {
+					results.add(pool.submit(() -> {
+						start.await();
+						return create(activityId, room1, "10:00", "12:00").getResponse().getStatus();
+					}));
+				}
+				start.countDown();
+				assertThat(List.of(results.get(0).get(), results.get(1).get())).containsExactlyInAnyOrder(201, 400);
+			}
+		}
+	}
+
+	private Map<String, Object> otherBody(String start, String end) {
+		return Map.of("roomId", room1, "reservedOn", day.toString(), "startTime", start, "endTime", end, "label", "架空の団体");
 	}
 
 	@Test
@@ -165,9 +246,9 @@ class ReservationWarningTests {
 	void 複数が同時に当たれば_全部の警告が順に付く() {
 		long a = activity();
 		closed(null, "");
-		other(room1, "10:00", "12:00", "");
 		long b = activity();
 		body(create(b, room1, "11:00", "13:00"), 201);
+		other(room1, "10:00", "12:00", ""); // 重なりは保存で断るので、前からある記録の代わりに直接入れる
 		assertThat(types(check(a, room1, "11:30", "12:30", null)))
 			.containsExactly("CLOSED_DAY", "OTHER_OVERLAP", "OWN_OVERLAP");
 	}
@@ -175,8 +256,8 @@ class ReservationWarningTests {
 	@Test
 	void 月の一覧と活動ごとの一覧にも警告が付き_不可とキャンセルは空() {
 		long a = activity();
-		other(room1, "10:00", "12:00", "架空の団体");
 		long id = body(create(a, room1, "11:00", "13:00"), 201).get("id").asLong();
+		other(room1, "10:00", "12:00", "架空の団体");
 		String month = day.toString().substring(0, 7);
 		JsonNode list = body(mvc.get().uri("/api/reservations?month=" + month).exchange(), 200);
 		assertThat(types(list.get(0).get("warnings"))).containsExactly("OTHER_OVERLAP");
@@ -190,12 +271,12 @@ class ReservationWarningTests {
 	@Test
 	void 直した結果にも警告が付く() {
 		long a = activity();
-		other(room1, "10:00", "12:00", "");
+		closed(room2, "");
 		JsonNode created = body(create(a, room1, "14:00", "16:00"), 201);
 		assertThat(types(created.get("warnings"))).isEmpty();
-		JsonNode updated = body(put("/api/reservations/" + created.get("id").asLong(), Map.of("roomId", room1,
+		JsonNode updated = body(put("/api/reservations/" + created.get("id").asLong(), Map.of("roomId", room2,
 				"reservedOn", day.toString(), "startTime", "11:00", "endTime", "13:00", "version", 0)), 200);
-		assertThat(types(updated.get("warnings"))).containsExactly("OTHER_OVERLAP");
+		assertThat(types(updated.get("warnings"))).containsExactly("CLOSED_DAY"); // 利用不可日は、警告のまま（保存できる）
 	}
 
 	@Test

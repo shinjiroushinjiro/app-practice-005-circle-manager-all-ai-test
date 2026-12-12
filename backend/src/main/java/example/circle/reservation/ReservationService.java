@@ -1,5 +1,6 @@
 package example.circle.reservation;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import example.circle.common.ApiException;
+import example.circle.common.TimeConfig;
 
 /**
  * 自分たちの予約の決まり（要件定義書 2.7・4.3・5.2、D-7・D-39〜D-41）を守る所。
@@ -28,8 +30,18 @@ public class ReservationService {
 
 	private final ReservationRepository repository;
 
-	public ReservationService(ReservationRepository repository) {
+	private final Clock clock;
+
+	public ReservationService(ReservationRepository repository, Clock clock) {
 		this.repository = repository;
+		this.clock = clock;
+	}
+
+	/** 自分たちの予約は、明日以降の日だけ取れる（当日は実際には取れない。D-72） */
+	private void requireLaterDay(LocalDate on) {
+		if (!on.isAfter(TimeConfig.today(clock))) {
+			throw ApiException.invalidField("reservedOn", "当日と過ぎた日は、予約できません。明日以降の日にしてください");
+		}
 	}
 
 	/** 申請中のままの予約の数と、一番早い予約（「気をつけること」の帯。H-2・D-53） */
@@ -87,7 +99,7 @@ public class ReservationService {
 		for (String reason : repository.closedReasons(room.id(), on)) {
 			list.add(new Warning("CLOSED_DAY", "この日は利用不可日です" + (reason.isBlank() ? "" : "（" + reason + "）")));
 		}
-		for (ReservationRepository.Overlap o : repository.otherOverlaps(room.id(), on, start, end)) {
+		for (ReservationRepository.Overlap o : repository.otherOverlaps(room.id(), on, start, end, excludeId)) {
 			list.add(new Warning("OTHER_OVERLAP", "他団体の予約と重なっています（" + o.start() + "〜" + o.end()
 					+ (o.label().isBlank() ? "" : " " + o.label()) + "）"));
 		}
@@ -118,6 +130,8 @@ public class ReservationService {
 		if (cancelled) {
 			throw ApiException.rule("中止の活動には、予約を作れません（中止を外してください）");
 		}
+		requireLaterDay(req.reservedOn());
+		repository.lockRoom(room.id());
 		long id;
 		try {
 			id = repository.insert(req.activityId(), room.id(), req.reservedOn(), req.startTime(), req.endTime(),
@@ -129,6 +143,7 @@ public class ReservationService {
 		catch (DataIntegrityViolationException e) {
 			throw ApiException.notFound(ACTIVITY); // 活動が、他の画面で消された
 		}
+		requireFree(repository, room.id(), req.reservedOn(), req.startTime(), req.endTime(), id);
 		return get(id);
 	}
 
@@ -137,11 +152,15 @@ public class ReservationService {
 	public Reservation update(long id, ReservationRequests.Update req) {
 		checkTimes(req.startTime(), req.endTime());
 		Reservation.Room room = repository.findRoom(req.roomId()).orElseThrow(() -> invalidRoom());
+		// 日を変える時だけ確かめる（当日になった予約の、時刻や部屋の直しは、できるまま）
+		repository.find(id).filter(r -> !r.reservedOn().equals(req.reservedOn())).ifPresent(r -> requireLaterDay(req.reservedOn()));
+		repository.lockRoom(room.id());
 		int n = repository.update(id, req.version(), room.id(), req.reservedOn(), req.startTime(), req.endTime(),
 				fee(room, req.startTime(), req.endTime()));
 		if (n == 0) {
 			throw whyNotChanged(id);
 		}
+		requireFree(repository, room.id(), req.reservedOn(), req.startTime(), req.endTime(), id);
 		return get(id);
 	}
 
@@ -155,10 +174,39 @@ public class ReservationService {
 		if (!current.status().canChangeTo(req.status())) {
 			throw ApiException.rule("この予約は、この状態には変えられません（不可・キャンセルからは戻せません）");
 		}
+		repository.lockRoom(current.roomId());
 		if (repository.updateStatus(id, req.version(), current.status(), req.status()) == 0) {
 			throw whyNotChanged(id);
 		}
+		// 前からある重なり（禁止する前の記録）は、確定にはできない。不可・キャンセルにはできる
+		if (req.status().isActive()) {
+			occupant(repository, current.roomId(), current.reservedOn(), current.startTime(), current.endTime(), id)
+				.ifPresent(who -> {
+					throw ApiException.rule("この部屋のその時間は、もう予約があるため、確定にできません（" + who + "）");
+				});
+		}
 		return get(id);
+	}
+
+	/** 1 つの部屋の同じ時間は、1 組だけ（D-70）。重なる相手がいれば、開始の欄の間違いとして断る（保存は取り消される） */
+	static void requireFree(ReservationRepository repository, long roomId, LocalDate on, LocalTime start, LocalTime end,
+			long excludeId) {
+		occupant(repository, roomId, on, start, end, excludeId).ifPresent(who -> {
+			throw ApiException.invalidField("startTime", "この部屋のその時間は、もう予約があります（" + who + "）。時間か部屋を変えてください");
+		});
+	}
+
+	/** その時間に重なる相手（他団体の予約が先、次に自分たちの有効な予約） */
+	private static Optional<String> occupant(ReservationRepository repository, long roomId, LocalDate on, LocalTime start,
+			LocalTime end, long excludeId) {
+		return repository.otherOverlaps(roomId, on, start, end, excludeId)
+			.stream()
+			.findFirst()
+			.map(o -> "他団体 " + o.start() + "〜" + o.end() + (o.label().isBlank() ? "" : " " + o.label()))
+			.or(() -> repository.ownOverlaps(roomId, on, start, end, excludeId)
+				.stream()
+				.findFirst()
+				.map(o -> "自分たち " + o.start() + "〜" + o.end() + " " + o.label()));
 	}
 
 	public Reservation get(long id) {

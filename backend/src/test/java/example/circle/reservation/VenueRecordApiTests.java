@@ -98,9 +98,10 @@ class VenueRecordApiTests {
 	}
 
 	@Test
-	void 他団体の予約は_同じ部屋と時間が重なっても記録できる_D43() {
+	void 他団体の予約は_同じ部屋と時間が重なると記録できない_接するのはよい_D70() {
 		body(postOther(room1, today, "10:00", "12:00", "A"), 201);
-		body(postOther(room1, today, "11:00", "13:00", "B"), 201);
+		body(postOther(room1, today, "11:00", "13:00", "B"), 400);
+		body(postOther(room1, today, "12:00", "13:00", "B"), 201);
 		assertThat(count("SELECT count(*) FROM reservations WHERE owner = 'OTHER'")).isEqualTo(2);
 	}
 
@@ -124,14 +125,15 @@ class VenueRecordApiTests {
 	@Test
 	void 他団体の予約の窓口は_自分たちの予約を直したり消したりできない() {
 		long activityId = activity();
-		JsonNode own = body(post("/api/reservations", Map.of("activityId", activityId, "roomId", room1, "reservedOn", today.toString(),
+		LocalDate tomorrow = today.plusDays(1); // 自分たちの予約は、明日以降だけ（D-72）
+		JsonNode own = body(post("/api/reservations", Map.of("activityId", activityId, "roomId", room1, "reservedOn", tomorrow.toString(),
 				"startTime", "19:00", "endTime", "21:00")), 201);
 		long id = own.get("id").asLong();
 		assertThat(mvc.delete().uri("/api/other-reservations/" + id).queryParam("version", "0").exchange()).hasStatus(404);
 		assertThat(count("SELECT count(*) FROM reservations WHERE id = " + id)).isEqualTo(1);
 		// 自分たちの予約の一覧に、他団体の予約は混ざらない
-		body(postOther(room1, today, "10:00", "12:00", "A"), 201);
-		JsonNode own2 = body(mvc.get().uri("/api/reservations").queryParam("month", today.toString().substring(0, 7)).exchange(), 200);
+		body(postOther(room1, tomorrow, "10:00", "12:00", "A"), 201);
+		JsonNode own2 = body(mvc.get().uri("/api/reservations").queryParam("month", tomorrow.toString().substring(0, 7)).exchange(), 200);
 		assertThat(own2).hasSize(1);
 	}
 

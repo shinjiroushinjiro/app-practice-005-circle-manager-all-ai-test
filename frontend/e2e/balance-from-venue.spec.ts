@@ -1,6 +1,6 @@
 // 会場の「経費に入れる」（E-2・D-8・D-57、#87）を、本物の画面 → API → DB の道で確かめる。名前はすべて架空。
 import type { APIRequestContext, Page } from '@playwright/test';
-import { addActivityByApi, dayFromToday, expect, resetDb, test } from './fixtures';
+import { addActivityByApi, createReservationByApi, dayFromToday,expect, resetDb, test } from './fixtures';
 
 const balance = (page: Page) => page.getByRole('region', { name: '収支' });
 const detail = (page: Page) => page.getByRole('region', { name: '予約の詳細' });
@@ -16,11 +16,7 @@ async function reserve(request: APIRequestContext, title: string, confirmed: boo
   const rooms = (await (await request.get('/api/rooms')).json()) as { id: number; name: string }[];
   const room = rooms.find((r) => r.name === '第 1 会議室');
   if (!room) throw new Error('部屋が無い');
-  const res = await request.post('/api/reservations', {
-    data: { activityId, roomId: room.id, reservedOn: day, startTime: '19:00', endTime: '21:00' },
-  });
-  expect(res.status()).toBe(201);
-  const created = (await res.json()) as { id: number; version: number };
+  const created = await createReservationByApi(request, { activityId, roomId: room.id, reservedOn: day, startTime: '19:00', endTime: '21:00' });
   if (confirmed) {
     const ok = await request.put(`/api/reservations/${created.id}/status`, { data: { status: 'CONFIRMED', version: created.version } });
     expect(ok.status()).toBe(200);

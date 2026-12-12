@@ -1,6 +1,6 @@
 // 会場予約 その 1（R-1・R-2・R-6、D-39〜D-42、#68）を、本物の画面 → API → テスト専用の DB の道で確かめる。名前・題名はすべて架空。
 import type { APIRequestContext, Page } from '@playwright/test';
-import { addActivityByApi, dayFromToday, expect, resetDb, showAddPanel, test } from './fixtures';
+import { addActivityByApi, createReservationByApi, dayFromToday,expect, resetDb, showAddPanel, test } from './fixtures';
 
 const NETWORK = 'サーバーにつながりませんでした';
 
@@ -21,11 +21,7 @@ async function roomId(request: APIRequestContext, name: string): Promise<number>
 
 /** API で予約を作る。日付は今日（今月の一覧に必ず出る）。id と版を返す */
 async function reserveByApi(request: APIRequestContext, activityId: number, room: number) {
-  const res = await request.post('/api/reservations', {
-    data: { activityId, roomId: room, reservedOn: dayFromToday(0), startTime: '19:00', endTime: '21:00' },
-  });
-  expect(res.status()).toBe(201);
-  return (await res.json()) as { id: number; version: number };
+  return createReservationByApi(request, { activityId, roomId: room, reservedOn: dayFromToday(0), startTime: '19:00', endTime: '21:00' });
 }
 
 async function fillNew(page: Page, activity: RegExp, room: string) {

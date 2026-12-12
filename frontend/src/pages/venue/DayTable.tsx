@@ -13,7 +13,7 @@ import {
   type Reservation,
 } from '../../api/reservations';
 import { RoomTag, roomColor } from '../../components/RoomTag';
-import { formatDay, shiftDay, todayInTokyo } from '../../format';
+import { formatDay, formatFullDay, shiftDay, timeInTokyo, todayInTokyo } from '../../format';
 import {
   STEP,
   TABLE_END_HOUR,
@@ -48,10 +48,14 @@ type Props = {
   selectable: boolean;
   /** 右の欄が送っている最中か（その間はなぞれないので、理由を言い分ける。#155） */
   sending: boolean;
-  /** いま直している予約の id（自分自身とは重ならないことにする）。なければ null */
-  ignoreOwnId: number | null;
-  /** なぞって決めた（部屋・開始・終了）。右の入力欄に入れる */
-  onSelect: (roomId: number, start: string, end: string) => void;
+  /** 現在の時刻 */
+  now: Date;
+  /** 当日・過ぎた日なので、自分たちの予約ができない（D-72） */
+  locked: boolean;
+  /** なぞると、開いている予約は変えずに、新しい予約の追加へ切り替わる（D-73） */
+  startsNew: boolean;
+  /** なぞって決めた（部屋・開始・終了）。上の入力欄に入れる */
+  onSelect: (roomId: number, start: string, end: string) => boolean;
 };
 
 const range = (start: string, end: string): string => `${hhmm(start)}〜${hhmm(end)}`;
@@ -69,7 +73,7 @@ type Keys = { roomId: number; cur: number; anchor: number | null };
 const LANE_HEIGHT = 22; // 1 段の高さ（px）
 const MIN_TRACK = 44;
 
-export function DayTable({ date, onDateChange, reloadKey, onPick, marker, selectable, sending, ignoreOwnId, onSelect }: Props) {
+export function DayTable({ date, onDateChange, reloadKey, onPick, marker, selectable, sending, now, locked, startsNew, onSelect }: Props) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const [keys, setKeys] = useState<Keys | null>(null);
   const prevKeys = keys;
@@ -81,6 +85,10 @@ export function DayTable({ date, onDateChange, reloadKey, onPick, marker, select
   const [failure, setFailure] = useState<{ date: string; message: string } | null>(null);
   const [retry, setRetry] = useState(0);
   const seq = useRef(0);
+
+  const today = todayInTokyo(now);
+  // 22 時を過ぎると、最初に出すのは明日の表。今日と勘違いしないように、そう書く（D-71）
+  const showsTomorrow = date === shiftDay(today, 1) && timeInTokyo(now) >= '22:00';
 
   // 日付が変わった・なぞれなくなった時は、途中の選びかたも知らせも捨てる（古い日の範囲を、新しい日に入れないため）
   // （描画の中で直す、React の勧める書き方。効果の中で state を変えると、もう 1 回描き直しになる）
@@ -129,17 +137,16 @@ export function DayTable({ date, onDateChange, reloadKey, onPick, marker, select
   // ---- 表をなぞって時間を選ぶ（A5）。すでに入っている時間と重なる所へは広げない ----
   const busyOf = (row: RoomRow): Busy[] => [
     ...row.closed.map((c) => ({ start: DAY_START, end: DAY_END, label: `利用不可${c.reason ? `（${c.reason}）` : ''}` })),
-    ...row.own
-      .filter((r) => r.id !== ignoreOwnId)
-      .map((r) => ({ start: toMinutes(r.startTime), end: toMinutes(r.endTime), label: `${STATUS_LABEL[r.status]} ${r.activityTitle} ${range(r.startTime, r.endTime)}` })),
+    ...row.own.map((r) =>({ start: toMinutes(r.startTime), end: toMinutes(r.endTime), label: `${STATUS_LABEL[r.status]} ${r.activityTitle} ${range(r.startTime, r.endTime)}` })),
     ...row.other.map((o) => ({ start: toMinutes(o.startTime), end: toMinutes(o.endTime), label: `他団体 ${range(o.startTime, o.endTime)}` })),
   ];
 
   function finish(row: RoomRow, a: number, b: number) {
     const r = rangeOf(a, b);
     setBlocked(null); // 決めたら、途中の「重なる」の知らせは消す
-    onSelect(row.room.id, toHHMM(r.start), toHHMM(r.end));
-    setPicked(`${row.room.name} ${minRange(r.start, r.end)} を、右の入力欄に入れました。`);
+    // 確かめの窓でやめた時は、入っていないので「入れました」と言わない
+    if (!onSelect(row.room.id, toHHMM(r.start), toHHMM(r.end))) return;
+    setPicked(`${row.room.name} ${minRange(r.start, r.end)} を、${startsNew ? '新しい予約の欄' : '上の入力欄'}に入れました。`);
   }
 
   function pointerDown(e: PointerEvent<HTMLDivElement>, row: RoomRow) {
@@ -249,6 +256,8 @@ export function DayTable({ date, onDateChange, reloadKey, onPick, marker, select
       : null;
   const guide = sending
     ? '送っています。終わるまで、表はなぞれません。'
+    : locked
+    ? '当日と過ぎた日は、予約できません。「次の日」などで、明日以降の日を選んでください。'
     : !selectable
     ? '予約や他団体の予約を追加する（または開く）と、この表の空いている所をなぞって、時間を選べます。'
     : blocked ??
@@ -257,24 +266,34 @@ export function DayTable({ date, onDateChange, reloadKey, onPick, marker, select
         ? live.cursorOnly
           ? `${toHHMM(live.start)} にいます。Enter で開始にします（← → で動かす。Shift を押すと 1 時間ずつ）。`
           : `${minRange(live.start, live.end)} を選んでいます。${keys && keys.anchor !== null ? 'Enter で決めます（Esc でやめる）。' : '離すと決まります。'}`
-        : '空いている所をなぞると、右の入力欄に時間が入ります（15 分ごと）。キーボードでは、部屋の行に移って ← → と Enter を使います。');
+        : `空いている所をなぞると、${startsNew ? '新しい予約の追加に切り替わり、その時間が入ります' : '上の入力欄に時間が入ります'}（15 分ごと）。キーボードでは、部屋の行に移って ← → と Enter を使います。`);
 
   return (
     <section className="box day-table" aria-labelledby="day-title" data-testid="day-table">
       <h3 id="day-title">その日の空き</h3>
+      {/* いま見ている日を大きく出し、「今日」は別の日を見ている時だけ押せる（D-71） */}
+      <div className="day-now">
+        <button type="button" className="btn now" disabled={date === today} onClick={() => onDateChange(today)}>
+          今日
+        </button>
+        <strong>{date ? formatFullDay(date) : '日付が入っていません'}</strong>
+        <strong>
+          <span className="sr-only">現在の時刻 </span>
+          {timeInTokyo(now)}
+        </strong>
+        {showsTomorrow && <span className="day-tomorrow">明日のカレンダーです</span>}
+      </div>
       <div className="day-head">
-        <label htmlFor="day-date">日付</label>{' '}
+        <label htmlFor="day-date" className="sr-only">
+          日付
+        </label>
         <button type="button" className="btn" aria-label="前の日" disabled={!date} onClick={() => onDateChange(shiftDay(date, -1))}>
           ◀ 前の日
         </button>{' '}
         <input id="day-date" type="date" value={date} onChange={(e) => onDateChange(e.target.value)} />{' '}
         <button type="button" className="btn" aria-label="次の日" disabled={!date} onClick={() => onDateChange(shiftDay(date, 1))}>
           次の日 ▶
-        </button>{' '}
-        <button type="button" className="btn" onClick={() => onDateChange(todayInTokyo())}>
-          今日
         </button>
-        {date && <span className="gray">　{formatDay(date)}</span>}
       </div>
       {!date && <p className="gray">日付を入れると、その日の空きが出ます。</p>}
       {error && (
@@ -311,6 +330,8 @@ export function DayTable({ date, onDateChange, reloadKey, onPick, marker, select
               const lanes = assignLanes(bars);
               const laneCount = Math.max(1, ...lanes.map((l) => l + 1));
               const trackHeight = Math.max(MIN_TRACK, 4 + laneCount * LANE_HEIGHT);
+              // 帯は行の高さいっぱい（1 つの部屋は 1 組だけ。D-70）。前からある重なりがある時だけ、段を分ける
+              const laneHeight = (trackHeight - 4) / laneCount;
               return (
                 <li key={row.room.id} className="dt-row" aria-label={`${row.room.name}（${row.room.capacity} 名）`}>
                   <div className="dt-name" style={{ borderLeft: `5px solid ${roomColor(row.room.name)}`, paddingLeft: 6 }}>
@@ -338,6 +359,9 @@ export function DayTable({ date, onDateChange, reloadKey, onPick, marker, select
                     {marks.map((t) => (
                       <span key={t.hour} className={t.hour % 2 === 0 ? 'dt-line even' : 'dt-line'} style={{ left: `${t.left}%` }} aria-hidden="true" />
                     ))}
+                    {locked && (
+                      <span className="dt-off">予約できません（{date === today ? '当日' : '過ぎた日'}）</span>
+                    )}
                     {row.closed.map((c) => (
                       <button
                         key={`c-${c.id}`}
@@ -354,7 +378,12 @@ export function DayTable({ date, onDateChange, reloadKey, onPick, marker, select
                     {bars.map((b, i) => {
                       const box = place(b.start, b.end).box;
                       if (!box) return null;
-                      const style = { left: `${box.left}%`, width: `${box.width}%`, top: 2 + (lanes[i] ?? 0) * LANE_HEIGHT };
+                      const style = {
+                        left: `${box.left}%`,
+                        width: `${box.width}%`,
+                        top: 2 + (lanes[i] ?? 0) * laneHeight,
+                        height: laneCount > 1 ? laneHeight - 2 : laneHeight,
+                      };
                       if (b.kind === 'own') {
                         const label = `${STATUS_LABEL[b.r.status]} ${range(b.start, b.end)} ${b.r.activityTitle}`;
                         return (

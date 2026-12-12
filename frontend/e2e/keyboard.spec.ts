@@ -1,7 +1,7 @@
 // キーボードだけの操作を確かめる（要件定義書 2.11、#127）。
 // ボタンを Enter で押した後に、操作の位置（フォーカス）が画面の先頭へ戻らないことを調べる。
 import type { Locator, Page } from '@playwright/test';
-import { addActivityByApi, addMemberByApi, dayFromToday, expect, resetDb, test } from './fixtures';
+import { addActivityByApi, addMemberByApi, createReservationByApi,dayFromToday, expect, resetDb, test } from './fixtures';
 
 /** いまフォーカスがある場所の名前。どこにも無ければ「なし」 */
 async function focused(page: Page) {
@@ -82,10 +82,7 @@ test('ボタンを Enter で押した後も、フォーカスが残る', async (
   await request.post('/api/opening-balance', { data: { startMonth: dayFromToday(-60).slice(0, 7), amount: 50_000 } });
   const rooms = (await (await request.get('/api/rooms')).json()) as { id: number; name: string }[];
   const roomId = rooms.find((r) => r.name === '第 1 会議室')!.id;
-  const reserved = await request.post('/api/reservations', {
-    data: { activityId: soon, roomId, reservedOn: dayFromToday(0), startTime: '19:00', endTime: '21:00' },
-  });
-  expect(reserved.status()).toBe(201);
+  await createReservationByApi(request, { activityId: soon, roomId, reservedOn: dayFromToday(0), startTime: '19:00', endTime: '21:00' });
   page.on('dialog', (d) => void d.accept());
   await page.goto('/');
   await expect(page.getByText('読み込み中')).toHaveCount(0);

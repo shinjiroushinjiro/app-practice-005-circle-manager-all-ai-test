@@ -45,7 +45,7 @@ export function AttendanceFee({ memberId, name, fees, paying, busy, onStart, onC
   }
   return (
     <span>
-      {row.fee === 'UNPAID' ? <span className="red">未払い</span> : <span className="gray">まだ</span>}{' '}
+      <span className="attend-state">{row.fee === 'UNPAID' ? <span className="red">未払い</span> : <span className="gray">まだ</span>}</span>{' '}
       <button
         type="button"
         className="btn"

@@ -63,6 +63,22 @@ export async function showAddPanel(page: Page) {
   if ((await button.count()) > 0) await button.click();
 }
 
+/**
+ * API で自分たちの予約を作る。当日と過ぎた日は作れない決まり（D-72）なので、
+ * その時は先の日で作ってから、テスト用の API で日付だけを移す（日がたって当日になった形）
+ */
+export async function createReservationByApi(
+  request: APIRequestContext,
+  data: { activityId: number; roomId: number | undefined; reservedOn: string; startTime: string; endTime: string },
+) {
+  const late = data.reservedOn <= dayFromToday(0);
+  const res = await request.post('/api/reservations', { data: late ? { ...data, reservedOn: dayFromToday(300) } : data });
+  expect(res.status()).toBe(201);
+  const created = (await res.json()) as { id: number; version: number };
+  if (late) expect((await request.post(`/api/e2e/reservations/${created.id}/date?on=${data.reservedOn}`)).status()).toBe(204);
+  return created;
+}
+
 /** API で活動を作り、id を返す */
 export async function addActivityByApi(request: APIRequestContext, title: string, heldOn: string, startTime = '19:00') {
   const res = await request.post('/api/activities', {

@@ -28,9 +28,14 @@ test('申請中のままの予約を帯に 1 つにまとめて出し、押す�
   await page.goto('/');
   const pending = bar(page).getByRole('button', { name: /申請中の予約 2 件/ });
   await expect(pending).toBeVisible();
-  await expect(pending).toContainText('一番早い予約:'); // 日付は、活動の日ではなく予約の日（ずれることがある）
-  await expect(pending).toContainText('架空の早い会');
-  await expect(pending).not.toContainText('架空の遅い会');
+  // 帯は件数と予約の日だけ（D-69）。どの活動かは「一覧」で見える。日付は、活動の日ではなく予約の日（ずれることがある）
+  await expect(pending).not.toContainText('架空の早い会');
+  const list = page.getByRole('region', { name: '気をつけることの一覧' });
+  await bar(page).getByRole('button', { name: /^一覧（/ }).click();
+  await expect(list).toContainText('一番早い予約:');
+  await expect(list).toContainText('架空の早い会');
+  await expect(list).not.toContainText('架空の遅い会');
+  await bar(page).getByRole('button', { name: '一覧を閉じる' }).click();
   await page.screenshot({ path: 'test-results/notice-pending.png', fullPage: true });
 
   // 別のタブからでも、押すと会場のタブで、その予約が開く
@@ -41,7 +46,9 @@ test('申請中のままの予約を帯に 1 つにまとめて出し、押す�
 
   // 確定にすると、帯の数が減る（保存のたびに帯を読み直す）。もう 1 つも確定にすると、帯から消える
   await detail(page).getByRole('button', { name: '確定にする' }).click();
-  await expect(bar(page).getByRole('button', { name: /申請中の予約 1 件/ })).toContainText('架空の遅い会');
+  await expect(bar(page).getByRole('button', { name: /申請中の予約 1 件/ })).toBeVisible();
+  await bar(page).getByRole('button', { name: /^一覧（/ }).click();
+  await expect(list).toContainText('架空の遅い会');
 });
 
 test('確定・不可・キャンセルの予約は出さない。申請中が無ければ帯に出ない', async ({ page, request }) => {

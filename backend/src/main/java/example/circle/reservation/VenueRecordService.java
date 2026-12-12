@@ -36,7 +36,9 @@ public class VenueRecordService {
 	public OtherReservation createOther(VenueRecordRequests.CreateOther req) {
 		ReservationService.checkTimes(req.startTime(), req.endTime());
 		requireRoom(req.roomId());
+		reservations.lockRoom(req.roomId());
 		long id = records.insertOther(req.roomId(), req.reservedOn(), req.startTime(), req.endTime(), cleanLabel(req.label()));
+		ReservationService.requireFree(reservations, req.roomId(), req.reservedOn(), req.startTime(), req.endTime(), id);
 		return getOther(id);
 	}
 
@@ -44,10 +46,19 @@ public class VenueRecordService {
 	public OtherReservation updateOther(long id, VenueRecordRequests.UpdateOther req) {
 		ReservationService.checkTimes(req.startTime(), req.endTime());
 		requireRoom(req.roomId());
+		reservations.lockRoom(req.roomId());
+		// 部屋・日・時刻を変えない直し（団体名やメモだけ）は、重なりを確かめない（前からある重なりの記録も、直せるように）
+		boolean moved = records.findOther(id)
+			.map(o -> o.roomId() != req.roomId() || !o.reservedOn().equals(req.reservedOn())
+					|| !o.startTime().equals(req.startTime()) || !o.endTime().equals(req.endTime()))
+			.orElse(true);
 		int n = records.updateOther(id, req.version(), req.roomId(), req.reservedOn(), req.startTime(), req.endTime(),
 				cleanLabel(req.label()));
 		if (n == 0) {
 			throw records.findOther(id).isPresent() ? ApiException.stale() : ApiException.notFound(OTHER);
+		}
+		if (moved) {
+			ReservationService.requireFree(reservations, req.roomId(), req.reservedOn(), req.startTime(), req.endTime(), id);
 		}
 		return getOther(id);
 	}

@@ -189,7 +189,7 @@ export function FeesPage({ active, jump = null }: Props) {
   const received = paidRows.reduce((sum, r) => sum + (r.payment?.amount ?? 0), 0);
 
   return (
-    <section className="right" aria-label="会費">
+    <section className="right fee-page" aria-label="会費">
       {bar && (
         <FailureBar
           message={bar.message}
@@ -208,11 +208,9 @@ export function FeesPage({ active, jump = null }: Props) {
           <button type="button" className="btn" disabled={busy} aria-label="次の月" onClick={() => moveMonth(shiftMonth(month, 1))}>
             ▶
           </button>
-          {month !== thisMonth && (
-            <button type="button" className="btn quiet" disabled={busy} onClick={() => moveMonth(thisMonth)}>
-              今月へ
-            </button>
-          )}
+          <button type="button" className="btn now" disabled={busy || month === thisMonth} onClick={() => moveMonth(thisMonth)}>
+            今月
+          </button>
         </div>
         {data && (
           <FeeSetting

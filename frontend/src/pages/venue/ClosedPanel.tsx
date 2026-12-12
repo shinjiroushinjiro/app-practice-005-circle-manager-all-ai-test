@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { ApiFailure, NETWORK_MESSAGE } from '../../api/client';
 import { createClosedDay, deleteClosedDay, type ClosedDay, type Room } from '../../api/reservations';
-import { DirtyNote, saveClass } from '../../components/DirtyNote';
+import { saveClass } from '../../components/DirtyNote';
 import { FailureBar } from '../../components/FailureBar';
 import { formatDay } from '../../format';
 import { useShown } from './useShown';
@@ -18,11 +18,13 @@ type Props = {
   /** 返事の前に別の欄へ移っていた時（画面は戻さない）。失敗なら error、消したなら deletedId を渡す */
   onAway: (error: unknown, deletedId?: number, what?: string) => void;
   onDirtyChange: (dirty: boolean) => void;
+  /** 追加の欄の「リセット」（親が、欄を作り直す） */
+  onReset: () => void;
 };
 
 type Errors = { roomId?: string; closedOn?: string; reason?: string };
 
-export function ClosedPanel({ rooms, item, onChanged, onAway, onDirtyChange }: Props) {
+export function ClosedPanel({ rooms, item, onChanged, onAway, onDirtyChange, onReset }: Props) {
   const shown = useShown();
   const [roomId, setRoomId] = useState(''); // 空は、全部の部屋
   const [closedOn, setClosedOn] = useState('');
@@ -105,7 +107,6 @@ export function ClosedPanel({ rooms, item, onChanged, onAway, onDirtyChange }: P
         </>
       ) : (
         <>
-          <DirtyNote dirty={dirty} />
           <div className="inline-fields">
             <div>
               <label htmlFor="closed-closedOn">日付（必須）</label>
@@ -157,6 +158,9 @@ export function ClosedPanel({ rooms, item, onChanged, onAway, onDirtyChange }: P
               追加する
             </button>
             {busy && <span className="gray">送っています…</span>}
+            <button type="button" className="btn reset" disabled={busy || !dirty} onClick={onReset}>
+              リセット
+            </button>
           </div>
         </>
       )}

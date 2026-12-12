@@ -1,6 +1,6 @@
 // 会場以外のタブで、送った返事が遅い間に別の物へ移る場面（#149。会場は venue-slow.spec.ts）。名前・題名はすべて架空。
 import type { APIRequestContext, Page } from '@playwright/test';
-import { addActivityByApi, addMemberByApi, dayFromToday, expect, hold, resetDb, test } from './fixtures';
+import { addActivityByApi, addMemberByApi, createReservationByApi,dayFromToday, expect, hold, resetDb, test } from './fixtures';
 
 test.beforeEach(async ({ request, page }) => {
   await resetDb(request);
@@ -93,10 +93,8 @@ async function confirmedReservation(request: APIRequestContext) {
   const day = dayFromToday(0);
   const activityId = await addActivityByApi(request, '架空の会場の会', day);
   const rooms = (await (await request.get('/api/rooms')).json()) as { id: number; name: string }[];
-  const res = await request.post('/api/reservations', {
-    data: { activityId, roomId: rooms.find((r) => r.name === '第 1 会議室')?.id, reservedOn: day, startTime: '19:00', endTime: '21:00' },
-  });
-  const created = (await res.json()) as { id: number; version: number };
+  const roomId = rooms.find((r) => r.name === '第 1 会議室')?.id;
+  const created = await createReservationByApi(request, { activityId, roomId, reservedOn: day, startTime: '19:00', endTime: '21:00' });
   await request.put(`/api/reservations/${created.id}/status`, { data: { status: 'CONFIRMED', version: created.version } });
   return { id: created.id, day };
 }
