@@ -159,14 +159,20 @@ public class ReservationRepository {
 			.list();
 	}
 
-	/** 同じ部屋・日で時間が重なる他団体の予約（団体名・メモ、開始、終了） */
-	public List<Overlap> otherOverlaps(long roomId, LocalDate on, LocalTime start, LocalTime end) {
+	/** 部屋の行を、トランザクションが終わるまで押さえる（同じ部屋への保存を 1 つずつにして、重なりの確認をすり抜けさせない。D-70） */
+	public void lockRoom(long roomId) {
+		jdbc.sql("SELECT id FROM rooms WHERE id = :id FOR NO KEY UPDATE").param("id", roomId).query(Long.class).optional();
+	}
+
+	/** 同じ部屋・日で時間が重なる他団体の予約（団体名・メモ、開始、終了）。excludeId の予約（自分自身）は数えない */
+	public List<Overlap> otherOverlaps(long roomId, LocalDate on, LocalTime start, LocalTime end, long excludeId) {
 		return jdbc.sql("""
 				SELECT coalesce(label, '') AS label, start_time, end_time FROM reservations
-				WHERE owner = 'OTHER' AND room_id = :roomId AND reserved_on = :on
+				WHERE owner = 'OTHER' AND id <> :excludeId AND room_id = :roomId AND reserved_on = :on
 				  AND start_time < :end AND :start < end_time
 				ORDER BY start_time, id
 				""")
+			.param("excludeId", excludeId)
 			.param("roomId", roomId)
 			.param("on", on)
 			.param("start", start)

@@ -59,6 +59,9 @@ export function ParticipationBox({ member, refreshKey }: Props) {
         <button type="button" className="btn" disabled={year >= MAX_YEAR} onClick={() => setYear(year + 1)} aria-label="次の年">
           ▶
         </button>
+        <button type="button" className="btn now" disabled={year === Number(todayInTokyo().slice(0, 4))} onClick={() => setYear(Number(todayInTokyo().slice(0, 4)))}>
+          今年
+        </button>
       </div>
 
       {load.state === 'loading' && <p className="gray">読み込み中…</p>}

@@ -10,7 +10,7 @@ import {
   type Room,
 } from '../../api/reservations';
 import { DirtyNote, saveClass } from '../../components/DirtyNote';
-import { RoomTag } from '../../components/RoomTag';
+import { RoomSelectBox } from '../../components/RoomTag';
 import { FailureBar } from '../../components/FailureBar';
 import { formatDay } from '../../format';
 import { emptyForm, sameForm, validateReservation, type ReservationErrors, type ReservationForm } from './reservation';
@@ -35,6 +35,8 @@ type Props = {
   onDirtyChange: (dirty: boolean) => void;
   /** 送っている最中か（親が、表をなぞれないようにする。返事で欄が作り直され、選んだ時間が消えるため。#155） */
   onBusyChange: (busy: boolean) => void;
+  /** 追加の欄の「リセット」（親が、欄を作り直す） */
+  onReset: () => void;
 };
 
 type FormWithLabel = { form: ReservationForm; label: string };
@@ -47,7 +49,7 @@ const startOf = (item: OtherReservation | null): FormWithLabel =>
       }
     : { form: emptyForm(), label: '' };
 
-export function OtherPanel({ fill, rooms, item, onChanged, onAway, onDirtyChange, onBusyChange }: Props) {
+export function OtherPanel({ fill, rooms, item, onChanged, onAway, onDirtyChange, onBusyChange, onReset }: Props) {
   const shown = useShown();
   const [base] = useState(() => startOf(item));
   const seenFill = useRef(fill?.nonce ?? 0);
@@ -160,23 +162,21 @@ export function OtherPanel({ fill, rooms, item, onChanged, onAway, onDirtyChange
       )}
       {item && <h2 className="detail-title">他団体の予約の記録</h2>}
       <p className="gray fee-line">空きを確かめるための記録です（活動・状態・料金はありません）。</p>
-      <DirtyNote dirty={dirty} />
+      {/* 追加の時の書きかけの知らせは、親が見出しの横に出す（D-69） */}
+      {item && <DirtyNote dirty={dirty} />}
       <div className="inline-fields">
         <div>
           <label htmlFor="other-roomId">部屋（必須）</label>
-          <select {...field('roomId')} value={form.roomId} onChange={(e) => setForm({ ...form, roomId: e.target.value })}>
-            <option value="">選んでください</option>
-            {rooms.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name}
-              </option>
-            ))}
-          </select>
-          {pickedRoom && (
-            <div className="room-picked">
-              <RoomTag name={pickedRoom.name} />
-            </div>
-          )}
+          <RoomSelectBox name={pickedRoom?.name}>
+            <select {...field('roomId')} value={form.roomId} onChange={(e) => setForm({ ...form, roomId: e.target.value })}>
+              <option value="">選んでください</option>
+              {rooms.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </RoomSelectBox>
           {err('roomId')}
         </div>
         <div>
@@ -184,15 +184,17 @@ export function OtherPanel({ fill, rooms, item, onChanged, onAway, onDirtyChange
           <input type="date" {...field('reservedOn')} value={form.reservedOn} onChange={(e) => setForm({ ...form, reservedOn: e.target.value })} />
           {err('reservedOn')}
         </div>
-        <div>
-          <label htmlFor="other-startTime">開始（15 分ごと）</label>
-          <input type="time" step={900} {...field('startTime')} value={form.startTime} onChange={(e) => setForm({ ...form, startTime: e.target.value })} />
-          {err('startTime')}
-        </div>
-        <div>
-          <label htmlFor="other-endTime">終了</label>
-          <input type="time" step={900} {...field('endTime')} value={form.endTime} onChange={(e) => setForm({ ...form, endTime: e.target.value })} />
-          {err('endTime')}
+        <div className="time-pair">
+          <div>
+            <label htmlFor="other-startTime">開始（15 分ごと）</label>
+            <input type="time" step={900} {...field('startTime')} value={form.startTime} onChange={(e) => setForm({ ...form, startTime: e.target.value })} />
+            {err('startTime')}
+          </div>
+          <div>
+            <label htmlFor="other-endTime">終了</label>
+            <input type="time" step={900} {...field('endTime')} value={form.endTime} onChange={(e) => setForm({ ...form, endTime: e.target.value })} />
+            {err('endTime')}
+          </div>
         </div>
       </div>
       <label htmlFor="other-label">団体名・メモ（任意、{LABEL_MAX} 文字まで）</label>
@@ -216,6 +218,11 @@ export function OtherPanel({ fill, rooms, item, onChanged, onAway, onDirtyChange
           </button>
         )}
         {busy && <span className="gray">送っています…</span>}
+        {!item && (
+          <button type="button" className="btn reset" disabled={busy || !dirty} onClick={onReset}>
+            リセット
+          </button>
+        )}
       </div>
     </>
   );

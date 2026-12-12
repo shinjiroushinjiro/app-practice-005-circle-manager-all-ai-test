@@ -53,7 +53,7 @@ async function dragTo(page: Page, track: Locator, from: number, to: number, rele
 
 const at = (h: number, m = 0) => h * 60 + m;
 
-test('表の上をなぞると、右の入力欄に部屋・日付・開始・終了が入る。保存はボタンを押した時（A5）', async ({ page, request }) => {
+test('表の上をなぞると、上の入力欄に部屋・日付・開始・終了が入る。保存はボタンを押した時（A5）', async ({ page, request }) => {
   const day = dayFromToday(3);
   await addActivityByApi(request, '架空の読書会', day);
   await page.goto('/');
@@ -65,7 +65,7 @@ test('表の上をなぞると、右の入力欄に部屋・日付・開始・�
   await expect(detail(page).getByLabel('日付（必須）')).toHaveValue(day);
   await expect(detail(page).getByLabel('開始（15 分ごと）')).toHaveValue('10:00');
   await expect(detail(page).getByLabel('終了')).toHaveValue('11:45'); // 最後に指したますの終わりまで
-  await expect(guide(page)).toContainText('10:00〜11:45 を、右の入力欄に入れました');
+  await expect(guide(page)).toContainText('10:00〜11:45 を、上の入力欄に入れました');
   await expect(page.getByTestId('day-pick')).toHaveCount(0); // 離した後に、帯（08:00 の目印など）を残さない
   // 入れただけ。保存はまだ（保存していない変更の表示が出る）
   await expect(detail(page).getByText('保存していない変更があります')).toBeVisible();
@@ -99,9 +99,9 @@ test('なぞっている途中から、重なる所を赤で知らせ、重な�
   await expect(detail(page).getByLabel('終了')).toHaveValue('12:00');
   await expect(page.getByText('他団体の予約と重なっています')).toHaveCount(0); // 重ならないので警告も出ない
 
-  // 他団体の予約の上からは、なぞり始められない
+  // 他団体の予約の上からは、なぞり始められない（帯は行の高さいっぱいで、押すとその予約を開くボタン。書きかけがあるので確かめが出て、やめる）
+  page.once('dialog', (d) => void d.dismiss());
   await dragTo(page, room1(page), at(12, 30), at(13));
-  await expect(guide(page)).toContainText('ここは選べません');
   await expect(detail(page).getByLabel('開始（15 分ごと）')).toHaveValue('10:00'); // 変わらない
 });
 
@@ -128,7 +128,7 @@ test('キーボードだけで、← → と Enter で開始と終了を決め�
   await page.keyboard.press('Enter'); // 決める。10:45 のます（〜11:00）までは、ぴったり接するだけなので入る
   await expect(detail(page).getByLabel('開始（15 分ごと）')).toHaveValue('10:00');
   await expect(detail(page).getByLabel('終了')).toHaveValue('11:00');
-  await expect(guide(page)).toContainText('を、右の入力欄に入れました');
+  await expect(guide(page)).toContainText('を、上の入力欄に入れました');
 });
 
 test('なぞれる間も、表の中の予約ボタンは、キーボードの Enter で開ける。重なりに入って戻ると赤が消える（A5）', async ({ page, request }) => {
@@ -157,6 +157,8 @@ test('なぞれる間も、表の中の予約ボタンは、キーボードの E
 });
 
 test('日付は「前の日」「次の日」「今日」で動かせる（A5）', async ({ page }) => {
+  // 22 時を過ぎると最初の表が明日になるので、昼の時刻にそろえる（D-71）
+  await page.clock.setFixedTime(new Date(`${dayFromToday(0)}T12:00:00+09:00`));
   await page.goto('/');
   await openVenue(page);
   const date = table(page).getByLabel('日付');
@@ -174,7 +176,7 @@ test('日付は「前の日」「次の日」「今日」で動かせる（A5）
   await expect(table(page).getByRole('group', { name: /時間を選ぶ/ })).toHaveCount(0);
 });
 
-test('他団体の予約を入れる欄でも、表をなぞって時間が入る。開いている予約の自分自身とは重ならない（A5）', async ({ page, request }) => {
+test('予約を開いている時になぞると、その予約は変えずに新しい予約の追加へ切り替わる。他団体の欄でもなぞれる（A5・D-73）', async ({ page, request }) => {
   const day = dayFromToday(3);
   const a = await addActivityByApi(request, '架空の読書会', day);
   const room = await roomId(request, '第 1 会議室');
@@ -183,15 +185,30 @@ test('他団体の予約を入れる欄でも、表をなぞって時間が入�
   await page.goto('/');
   await openVenue(page);
 
-  // 自分たちの予約を開き、その時間の上からなぞり直せる（自分自身は重なりに数えない）
   await list(page).getByRole('button', { name: /第 1 会議室/ }).click();
-  await dragTo(page, room1(page), at(19), at(20));
-  await expect(detail(page).getByLabel('開始（15 分ごと）')).toHaveValue('19:00');
-  await expect(detail(page).getByLabel('終了')).toHaveValue('20:15');
+  await expect(guide(page)).toContainText('新しい予約の追加に切り替わり');
+  // 書きかけがあって確かめの窓でやめると、そのまま。「入れました」とは言わない
+  await detail(page).getByLabel('開始（15 分ごと）').fill('18:30');
+  page.once('dialog', (d) => void d.dismiss());
+  await dragTo(page, room1(page), at(10), at(11));
+  await expect(detail(page).getByLabel('開始（15 分ごと）')).toHaveValue('18:30');
+  await expect(guide(page)).not.toContainText('入れました');
+  await detail(page).getByLabel('開始（15 分ごと）').fill('19:00');
+  await dragTo(page, room1(page), at(10), at(11));
+  await expect(detail(page).getByRole('heading', { name: '予約を追加' })).toBeVisible();
+  await expect(detail(page).getByLabel('日付（必須）')).toHaveValue(day);
+  await expect(detail(page).getByLabel('開始（15 分ごと）')).toHaveValue('10:00');
+  await expect(detail(page).getByLabel('終了')).toHaveValue('11:15');
+  await expect(list(page).getByRole('button', { name: /第 1 会議室/ })).toContainText('申請中'); // 元の予約は変わらない
+  // なぞった時間は、後から活動を選んでも、活動の時刻で上書きされない
+  await addActivityByApi(request, '架空の英会話の会', day);
+  await page.getByRole('tab', { name: '活動' }).click();
+  await openVenue(page);
+  await startNew(page, /架空の英会話の会/);
+  await expect(detail(page).getByLabel('開始（15 分ごと）')).toHaveValue('10:00');
 
   // 他団体の予約を追加する欄（書きかけがあるので、移る前の確かめに「移る」と答える）
   page.once('dialog', (d) => void d.accept());
-  await list(page).getByRole('button', { name: '＋ 追加' }).click();
   await detail(page).getByRole('button', { name: '他団体の予約', exact: true }).click();
   await dragTo(page, room1(page), at(9), at(10));
   await expect(detail(page).getByLabel('部屋（必須）')).toHaveValue(String(room));

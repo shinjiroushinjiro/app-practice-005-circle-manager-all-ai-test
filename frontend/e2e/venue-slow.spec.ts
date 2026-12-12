@@ -1,6 +1,6 @@
 // 会場のタブで、送った返事が遅い間に別の欄へ移る場面（#145）。返事が届いても画面を戻さず、書いた内容を消さない。名前・題名はすべて架空。
 import type { APIRequestContext, Page } from '@playwright/test';
-import { addActivityByApi, dayFromToday, expect, hold, resetDb, showAddPanel, test } from './fixtures';
+import { addActivityByApi, createReservationByApi, dayFromToday,expect, hold, resetDb, showAddPanel, test } from './fixtures';
 
 test.beforeEach(async ({ request, page }) => {
   await resetDb(request);
@@ -21,12 +21,16 @@ const ACTIVITY_RESERVATIONS = /\/api\/activities\/\d+\/reservations$/;
 async function open(page: Page) {
   await page.goto('/');
   await page.getByRole('tab', { name: '会場' }).click();
+  // 記録は明日の日付（当日は予約できない。D-72）。月末は、明日のある次の月を開く
+  if (dayFromToday(1).slice(0, 7) !== dayFromToday(0).slice(0, 7)) {
+    await list(page).getByRole('button', { name: '次の月' }).click();
+  }
 }
 
 async function otherByApi(request: APIRequestContext, label: string) {
   const rooms = (await (await request.get('/api/rooms')).json()) as { id: number }[];
   const res = await request.post('/api/other-reservations', {
-    data: { roomId: rooms[0]!.id, reservedOn: dayFromToday(0), startTime: '09:00', endTime: '11:00', label },
+    data: { roomId: rooms[0]!.id, reservedOn: dayFromToday(1), startTime: '09:00', endTime: '11:00', label },
   });
   expect(res.status()).toBe(201);
 }
@@ -35,7 +39,7 @@ async function fillOther(page: Page, label: string) {
   await showAddPanel(page);
   await kind(page, '他団体の予約').click();
   await detail(page).getByLabel('部屋（必須）').selectOption({ index: 2 });
-  await detail(page).getByLabel('日付（必須）').fill(dayFromToday(0));
+  await detail(page).getByLabel('日付（必須）').fill(dayFromToday(1));
   await detail(page).getByLabel('開始（15 分ごと）').fill('13:00');
   await detail(page).getByLabel('終了').fill('15:00');
   await detail(page).getByLabel(/^団体名・メモ/).fill(label);
@@ -49,7 +53,7 @@ async function fillOwn(page: Page) {
 
 for (const [name, status] of [['成功', undefined], ['失敗', 502]] as const) {
   test(`「会場のタブで開く」の返事が遅い間に書き始めると、書いた内容は残る（${name}・#160）`, async ({ page, request }) => {
-    await addActivityByApi(request, '架空の読書会', dayFromToday(0));
+    await addActivityByApi(request, '架空の読書会', dayFromToday(1));
     await page.goto('/');
     const venueBox = page.getByRole('region', { name: /^会場/ });
     await venueBox.locator('summary').click();
@@ -57,25 +61,23 @@ for (const [name, status] of [['成功', undefined], ['失敗', 502]] as const) 
     const reply = await hold(page, ACTIVITY_RESERVATIONS, 'GET', status);
     await venueBox.getByRole('button', { name: '会場のタブで開く' }).click();
     await reply.sent;
-    await detail(page).getByLabel('日付（必須）').fill(dayFromToday(1));
+    await detail(page).getByLabel('日付（必須）').fill(dayFromToday(2));
     const answered = page.waitForResponse(ACTIVITY_RESERVATIONS);
     reply.release();
     await answered;
     await page.waitForTimeout(500); // 返事の後の処理が終わるのを待つ（消える方の不具合を見逃さない）
 
-    await expect(detail(page).getByLabel('日付（必須）')).toHaveValue(dayFromToday(1));
+    await expect(detail(page).getByLabel('日付（必須）')).toHaveValue(dayFromToday(2));
     await expect(detail(page).getByLabel('活動（必須）')).toHaveValue('');
   });
 }
 
 test('「読み直す」の返事の前に別の欄へ移って書くと、失敗しても書いた内容は残る（#160）', async ({ page, request }) => {
   await otherByApi(request, '架空の将棋クラブ');
-  const a = await addActivityByApi(request, '架空の読書会', dayFromToday(0));
+  const a = await addActivityByApi(request, '架空の読書会', dayFromToday(1));
   const rooms = (await (await request.get('/api/rooms')).json()) as { id: number }[];
-  const input = { roomId: rooms[1]!.id, reservedOn: dayFromToday(0), startTime: '19:00', endTime: '21:00' };
-  const made = await request.post('/api/reservations', { data: { activityId: a, ...input } });
-  expect(made.status()).toBe(201);
-  const reservation = (await made.json()) as { id: number; version: number };
+  const input = { roomId: rooms[1]!.id, reservedOn: dayFromToday(1), startTime: '19:00', endTime: '21:00' };
+  const reservation = await createReservationByApi(request, { activityId: a, ...input });
   await open(page);
   await list(page).getByRole('button', { name: /架空の読書会/ }).click();
   // 別の画面で先に直された → 保存が断られ、「読み直す」が出る
@@ -115,7 +117,7 @@ for (const [name, status] of [['成功', undefined], ['失敗', 502]] as const) 
   });
 
   test(`自分たちの予約の追加の返事が遅い間に他の記録を開くと、その画面のまま（${name}）`, async ({ page, request }) => {
-    await addActivityByApi(request, '架空の読書会', dayFromToday(0));
+    await addActivityByApi(request, '架空の読書会', dayFromToday(1));
     await otherByApi(request, '架空の将棋クラブ');
     await open(page);
     const reply = await hold(page, OWN, 'POST', status);
@@ -137,7 +139,7 @@ test('利用不可日の追加の返事が遅い間に他団体の予約へ移�
   await open(page);
   const reply = await hold(page, CLOSED, 'POST');
   await kind(page, '施設の利用不可日').click();
-  await detail(page).getByLabel('日付（必須）').fill(dayFromToday(0));
+  await detail(page).getByLabel('日付（必須）').fill(dayFromToday(1));
   await detail(page).getByRole('button', { name: '追加する', exact: true }).click();
   await reply.sent;
   await kind(page, '他団体の予約').click();
@@ -151,7 +153,7 @@ test('利用不可日の追加の返事が遅い間に他団体の予約へ移�
 
 test('他団体の予約を消す返事が遅い間に別の記録を開くと、その画面のまま', async ({ page, request }) => {
   await otherByApi(request, '架空の将棋クラブ');
-  await addActivityByApi(request, '架空の読書会', dayFromToday(0));
+  await addActivityByApi(request, '架空の読書会', dayFromToday(1));
   await open(page);
   await fillOwn(page);
   await detail(page).getByRole('button', { name: '追加する', exact: true }).click();
@@ -171,7 +173,7 @@ test('他団体の予約を消す返事が遅い間に別の記録を開くと�
 /** 他団体の記録を 1 つ置き、画面から自分たちの予約（申請中）を 1 つ作って開いた状態にする */
 async function openedOwn(page: Page, request: APIRequestContext) {
   await otherByApi(request, '架空の将棋クラブ');
-  await addActivityByApi(request, '架空の読書会', dayFromToday(0));
+  await addActivityByApi(request, '架空の読書会', dayFromToday(1));
   await open(page);
   await fillOwn(page);
   await detail(page).getByRole('button', { name: '追加する', exact: true }).click();
@@ -301,7 +303,7 @@ test('他団体の予約を消している間は表をなぞれず、途中で�
 
 test('状態を変える返事が遅い間に別の記録を開くと、その画面のまま', async ({ page, request }) => {
   await otherByApi(request, '架空の将棋クラブ');
-  await addActivityByApi(request, '架空の読書会', dayFromToday(0));
+  await addActivityByApi(request, '架空の読書会', dayFromToday(1));
   await open(page);
   await fillOwn(page);
   await detail(page).getByRole('button', { name: '追加する', exact: true }).click();

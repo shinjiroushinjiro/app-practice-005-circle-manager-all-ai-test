@@ -5,6 +5,7 @@ import type { Paying } from '../../components/PayForm';
 import { monthOf } from '../../format';
 import { AttendanceFee } from './AttendanceFee';
 import { Fold } from './Fold';
+import { isPast } from './isPast';
 
 type TableProps = {
   detail: ActivityDetail;
@@ -28,10 +29,12 @@ export function AttendanceTable(props: TableProps) {
   const a = detail.activity;
   // 会費は、表に出ている月（活動の月）の分だけを使う
   const monthFees = fees && fees.month === monthOf(a.heldOn) ? fees : null;
+  // 過ぎた活動は、欠席にしなかった人を出席とみなす（D-3）ので、「予定」と言わない
+  const past = isPast(a);
   return (
     <div className="box">
       <Fold
-        title={`出欠: 出席予定 ${a.attendingCount} 人／欠席 ${a.absentCount} 人（対象 ${a.targetCount} 人）`}
+        title={`出欠: ${past ? '出席' : '出席予定'} ${a.attendingCount} 人／欠席 ${a.absentCount} 人（対象 ${a.targetCount} 人）`}
         open={props.open}
         onOpenChange={props.onOpenChange}
         forceOpen={Boolean(props.feesError || paying)}
@@ -76,7 +79,7 @@ export function AttendanceTable(props: TableProps) {
                   >
                     欠席
                   </button>{' '}
-                  <span className={t.absent ? 'badge-absent' : 'gray'}>{t.absent ? '欠席' : '参加予定'}</span>
+                  <span className={t.absent ? 'badge-absent' : 'gray'}>{t.absent ? '欠席' : past ? '出席' : '参加予定'}</span>
                 </td>
                 <td>
                   <AttendanceFee

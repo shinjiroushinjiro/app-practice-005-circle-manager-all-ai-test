@@ -44,5 +44,4 @@ PR の束: 1 見た目の小さな直し／2 メンバー画面／3 会費・収
 - 添削の学びは、スキル `app-dev-knowledge` の `review-feedback.md`（初見チェック）に記録済み。**各画面の前に読み、先回りで入れたものを報告に書く**。直し終わったら、反映先の列を更新する。
 
 ## 見本のデータ
-- 作業用スクリプト: `C:\Users\PC\AppData\Local\Temp\claude\s\286576650722\scratchpad\seed-demo.mjs`（リポジトリには入れていない。2 回目は何もしない）。
-- 手元の DB に、架空のメンバー 12 名・活動 19 件・会費・経費・予約・メモを入れてある（Git には載っていない）。
+- `scripts/seed-demo.mjs`（API を起動してから `node scripts/seed-demo.mjs`。名前はすべて架空。メンバーが 1 人でもいれば何もしない）。

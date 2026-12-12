@@ -32,6 +32,7 @@
 - ファイルの削除（`rm`・`Remove-Item`・`git rm`・`git clean` など）は、`.claude/settings.json` の `permissions.ask` で、毎回ユーザーに確認が出る。名前を指定して頼まれたものだけを消し、消す前に対象を見る。確認が出るのは書いた名前のコマンドだけで、`node` や `python` などの中から消す方法は止められない（使わない）。
 
 `.claude/settings.json` とフックでも止まる（フックを直したら `.claude/hooks/test-hooks.ps1` を動かす）。フックはすべての書き方を止められるわけではないので、公開するときは GitHub のルールセットでも main を守る。
+`git push` と `gh` の PR・Issue に、ユーザーフォルダーの場所（名前が入るパス）が混じっていると、フック `block-personal-path.ps1` が止める。書類には、リポジトリの中の場所だけを書く。
 
 ## 安全（必須）
 - **リポジトリを作る前に、公開か非公開かをユーザーに確認する。**

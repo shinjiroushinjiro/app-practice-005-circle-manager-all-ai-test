@@ -1,7 +1,7 @@
 // 予約の入力欄（登録と、直す時で同じ）。#68
 import { hhmm, type Activity } from '../../api/activities';
 import type { Room } from '../../api/reservations';
-import { RoomTag } from '../../components/RoomTag';
+import { RoomSelectBox } from '../../components/RoomTag';
 import { formatDay, formatYen } from '../../format';
 import { feeFor, type ReservationErrors, type ReservationForm as Form } from './reservation';
 
@@ -71,19 +71,16 @@ export function ReservationForm({
       <div className="inline-fields">
         <div>
           <label htmlFor="res-roomId">部屋（必須）</label>
-          <select {...field('roomId')} value={form.roomId} onChange={(e) => onChange({ ...form, roomId: e.target.value })}>
-            <option value="">選んでください</option>
-            {rooms.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name}（{r.capacity} 名・2 時間 {formatYen(r.feePer2h)}）
-              </option>
-            ))}
-          </select>
-          {room && (
-            <div className="room-picked">
-              <RoomTag name={room.name} />
-            </div>
-          )}
+          <RoomSelectBox name={room?.name}>
+            <select {...field('roomId')} value={form.roomId} onChange={(e) => onChange({ ...form, roomId: e.target.value })}>
+              <option value="">選んでください</option>
+              {rooms.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}（{r.capacity} 名・2 時間 {formatYen(r.feePer2h)}）
+                </option>
+              ))}
+            </select>
+          </RoomSelectBox>
           <FieldError id="res-roomId-err" message={errors.roomId} />
         </div>
         <div>
@@ -91,15 +88,18 @@ export function ReservationForm({
           <input type="date" {...field('reservedOn')} value={form.reservedOn} onChange={(e) => onChange({ ...form, reservedOn: e.target.value })} />
           <FieldError id="res-reservedOn-err" message={errors.reservedOn} />
         </div>
-        <div>
-          <label htmlFor="res-startTime">開始（15 分ごと）</label>
-          <input type="time" step={900} {...field('startTime')} value={form.startTime} onChange={(e) => onChange({ ...form, startTime: e.target.value })} />
-          <FieldError id="res-startTime-err" message={errors.startTime} />
-        </div>
-        <div>
-          <label htmlFor="res-endTime">終了</label>
-          <input type="time" step={900} {...field('endTime')} value={form.endTime} onChange={(e) => onChange({ ...form, endTime: e.target.value })} />
-          <FieldError id="res-endTime-err" message={errors.endTime} />
+        {/* 開始と終了は組にする（幅が足りない時も、一緒に次の行へ。D-69） */}
+        <div className="time-pair">
+          <div>
+            <label htmlFor="res-startTime">開始（15 分ごと）</label>
+            <input type="time" step={900} {...field('startTime')} value={form.startTime} onChange={(e) => onChange({ ...form, startTime: e.target.value })} />
+            <FieldError id="res-startTime-err" message={errors.startTime} />
+          </div>
+          <div>
+            <label htmlFor="res-endTime">終了</label>
+            <input type="time" step={900} {...field('endTime')} value={form.endTime} onChange={(e) => onChange({ ...form, endTime: e.target.value })} />
+            <FieldError id="res-endTime-err" message={errors.endTime} />
+          </div>
         </div>
       </div>
       <p className="gray fee-line">

@@ -18,6 +18,8 @@
 | 11 | 2026-12-07 | 要件の全部の文 → コード | 4.2・4.3・5 章・決定事項 D-1〜D-58・2.9・7.1（依頼文の側から）の 141 項目を、根拠つきの表で確認。抜け 0 件、テスト無し 1 件（足した）、解釈の確認 1 件（収支の「見込み」） | [11-requirements-to-code.md](quality-review/11-requirements-to-code.md) |
 | 12 | 2026-12-07 | 添削 12 件の後（動と静） | lint・型・build・テスト（画面 86＋自動 148・API）・SpotBugs・audit は 0 件。まちがい 0、標準から外れ 1（`DayTable` の効果内の state 変更。直した）、確認していないもの 5。新しい決定 D-59〜D-62 は〔仮〕で、確認待ち | [12-after-review-fixes.md](quality-review/12-after-review-fixes.md) |
 | 13 | 2026-12-07 | 添削 12 件の後（安全） | セキュリティレビュー: 報告する脆弱性 0 件（#10 の後の変更を読んで確認。攻撃の実行はしていない） | [13-security-after-review.md](quality-review/13-security-after-review.md) |
+| 14 | 2026-12-13 | 幅と配置の直しの後（#162） | lint・build・テスト（画面 90＋自動 213・API）・SpotBugs・audit は 0 件。コードレビュー 6 件と、写真で見つけた 2 件を直した。過ぎた活動の「参加予定」も「出席」に直した。今後の改善 1（活動の題の下の空き） | [14-layout-and-gap.md](quality-review/14-layout-and-gap.md) |
+| 15 | 2026-12-13 | #162（安全） | セキュリティレビュー: 報告する脆弱性 0 件（変更を読んで確認。攻撃の実行はしていない） | [15-security-layout.md](quality-review/15-security-layout.md) |
 
 ## 2026-12-07 活動の詳細は、読むだけで表示（ユーザーの添削、#135）
 選んだ活動は項目名つきの文字で見せ、「編集」で入力欄にする。API・ER 図・インフラは変わらない。

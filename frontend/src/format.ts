@@ -28,6 +28,18 @@ export function isRealDate(value: string): boolean {
 
 const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
 
+/** 「2026 年 12 月 13 日（日）」の形（空きの表の大きな日付） */
+export function formatFullDay(value: string): string {
+  const [y, m, d] = value.split('-').map(Number) as [number, number, number];
+  const weekday = WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  return `${y} 年 ${m} 月 ${d} 日（${weekday}）`;
+}
+
+/** 日本の時刻を「14:05」の形で */
+export function timeInTokyo(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
+}
+
 // 「2026-12-09」を「12/09(水)」の形で見せる
 export function formatDay(value: string): string {
   const [y, m, d] = value.split('-').map(Number) as [number, number, number];

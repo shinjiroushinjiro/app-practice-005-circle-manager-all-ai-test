@@ -1,7 +1,7 @@
 // 会場予約 その 3（R-5 重なりの警告・R-7 活動とのずれ・R-8 日ごとの空きの表、D-45〜D-52、#74）を、
 // 本物の画面 → API → テスト専用の DB の道で確かめる。団体名・題名・理由はすべて架空。
 import type { APIRequestContext, Page } from '@playwright/test';
-import { addActivityByApi, addMemberByApi, dayFromToday, expect, resetDb, showAddPanel, test } from './fixtures';
+import { addActivityByApi, addMemberByApi, createReservationByApi,dayFromToday, expect, resetDb, showAddPanel, test } from './fixtures';
 
 const NETWORK = 'サーバーにつながりませんでした';
 
@@ -34,11 +34,7 @@ async function closedByApi(request: APIRequestContext, room: number | null, day:
 }
 
 async function reserveByApi(request: APIRequestContext, activityId: number, room: number, day: string, start = '19:00', end = '21:00') {
-  const res = await request.post('/api/reservations', {
-    data: { activityId, roomId: room, reservedOn: day, startTime: start, endTime: end },
-  });
-  expect(res.status()).toBe(201);
-  return (await res.json()) as { id: number; version: number };
+  return createReservationByApi(request, { activityId, roomId: room, reservedOn: day, startTime: start, endTime: end });
 }
 
 async function startNew(page: Page, activity: RegExp, room: string) {
@@ -50,7 +46,7 @@ async function startNew(page: Page, activity: RegExp, room: string) {
   await detail(page).getByLabel('部屋（必須）').selectOption({ label: (await detail(page).getByLabel('部屋（必須）').locator('option').allTextContents()).find((o) => o.startsWith(room)) ?? '' });
 }
 
-test('他団体の予約と重なる時間にすると、保存する前に黄色で知らせ、保存はできる。ぴったり接すれば出ない（R-5・D-47）', async ({ page, request }) => {
+test('他団体の予約と重なる時間にすると、保存する前に知らせて保存させない。ぴったり接すれば出ない（R-5・D-47・D-70）', async ({ page, request }) => {
   const day = dayFromToday(3);
   await addActivityByApi(request, '架空の読書会', day);
   await otherByApi(request, await roomId(request, '第 1 会議室'), day, '18:00', '20:00', '架空の囲碁クラブ');
@@ -59,8 +55,9 @@ test('他団体の予約と重なる時間にすると、保存する前に黄�
 
   await startNew(page, /架空の読書会/, '第 1 会議室');
   await expect(warnings(page)).toContainText('他団体の予約と重なっています（18:00〜20:00 架空の囲碁クラブ）');
-  await expect(warnings(page)).toContainText('保存はできます');
-  // 右で入れている時間が、空きの表の上に印で出る
+  await expect(warnings(page)).toContainText('この時間は予約できません');
+  await expect(detail(page).getByRole('button', { name: '追加する' })).toBeDisabled();
+  // 上で入れている時間が、空きの表の上に印で出る
   await expect(page.getByTestId('day-marker')).toBeVisible();
 
   // ぴったり接する（20:00〜22:00）なら、重なりの警告は出ない
@@ -68,13 +65,9 @@ test('他団体の予約と重なる時間にすると、保存する前に黄�
   await detail(page).getByLabel('終了').fill('22:00');
   await expect(warnings(page).getByText('他団体の予約と重なっています')).toHaveCount(0);
 
-  // 重なる時間に戻して、警告があっても保存できる
-  await detail(page).getByLabel('開始（15 分ごと）').fill('19:00');
-  await detail(page).getByLabel('終了').fill('21:00');
-  await expect(warnings(page)).toContainText('他団体の予約と重なっています');
+  // 接する時間なら、保存できる
   await detail(page).getByRole('button', { name: '追加する' }).click();
   await expect(detail(page).getByRole('status').filter({ hasText: '保存しました' })).toBeVisible();
-  await expect(warnings(page)).toContainText('他団体の予約と重なっています'); // 保存した後も、警告は残る
   await page.screenshot({ path: 'test-results/venue-warning.png', fullPage: true });
 });
 
@@ -147,23 +140,17 @@ test('キャンセルした予約は、空きの表に出さない（D-51）', a
   await expect(table(page).locator('.dt-item')).toHaveCount(0);
 });
 
-test('時間が重なる予約は、表で別の段に分かれ、どちらも押せる', async ({ page, request }) => {
+// 重なる予約は保存できない（D-70）ので、前からある重なりの段分けは、dayLayout の単体テストで確かめる
+test('空きの表の帯は、部屋の行の高さいっぱいに出る（D-70）', async ({ page, request }) => {
   const day = dayFromToday(3);
-  const room1 = await roomId(request, '第 1 会議室');
-  const a = await addActivityByApi(request, '架空の読書会', day);
-  await reserveByApi(request, a, room1, day); // 19:00〜21:00
-  await otherByApi(request, room1, day, '18:00', '20:00', '架空の囲碁クラブ');
+  await otherByApi(request, await roomId(request, '第 1 会議室'), day, '18:00', '20:00', '架空の囲碁クラブ');
   await page.goto('/');
   await openVenue(page);
   await page.locator('#day-date').fill(day);
-  const own = table(page).getByRole('button', { name: '申請中 19:00〜21:00 架空の読書会' });
-  const other = table(page).getByRole('button', { name: '他団体 18:00〜20:00 架空の囲碁クラブ' });
-  await expect(own).toBeVisible();
-  await expect(other).toBeVisible();
-  // 重なっていても、上下にずれていて、隠れない
-  const [a1, b1] = [await own.boundingBox(), await other.boundingBox()];
-  expect(a1 && b1 && (a1.y + a1.height <= b1.y || b1.y + b1.height <= a1.y)).toBe(true);
-  await other.click(); // 下に隠れず、押せる
+  const bar = table(page).getByRole('button', { name: '他団体 18:00〜20:00 架空の囲碁クラブ' });
+  await expect(bar).toBeVisible();
+  expect((await bar.boundingBox())?.height).toBeGreaterThanOrEqual(38);
+  await bar.click();
   await expect(detail(page).getByRole('heading', { name: '他団体の予約の記録' })).toBeVisible();
 });
 

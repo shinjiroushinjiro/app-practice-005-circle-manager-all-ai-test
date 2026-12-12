@@ -1,10 +1,14 @@
 package example.circle.e2e;
 
+import java.time.LocalDate;
+
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -21,6 +25,13 @@ public class E2eResetController {
 
 	public E2eResetController(JdbcClient jdbc) {
 		this.jdbc = jdbc;
+	}
+
+	/** 当日や過ぎた日の予約は API では作れない（D-72）ので、テストは先の日で作ってから、日付だけを移す */
+	@PostMapping("/api/e2e/reservations/{id}/date")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void moveReservation(@PathVariable long id, @RequestParam LocalDate on) {
+		jdbc.sql("UPDATE reservations SET reserved_on = :on WHERE id = :id").param("on", on).param("id", id).update();
 	}
 
 	@PostMapping("/api/e2e/reset")

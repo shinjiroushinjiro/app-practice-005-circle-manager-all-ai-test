@@ -54,7 +54,9 @@ export function NoticeBar({ tab, onOpenFees, onOpenActivity, onOpenVenue }: Prop
 
   // 種類ごとに文と移り先を決める。知らない種類は出さない（会費として出して、違う画面へ移らないように。レビューの指摘）
   // 帯の 1 つずつと、「一覧」のカードの 1 行ずつは、同じ物（文と移り先を 1 か所で決める）
-  const rows: { key: string; go: () => void; text: ReactNode }[] = (items ?? []).flatMap((n): { key: string; go: () => void; text: ReactNode }[] => {
+  // full は「一覧」のカードだけで出す、長い方の文（帯は 1 行に収まりやすいように短くする。D-69）
+  type Row = { key: string; go: () => void; text: ReactNode; full?: ReactNode };
+  const rows: Row[] = (items ?? []).flatMap((n): Row[] => {
     if (n.kind === 'UPCOMING_PREP' && n.activityId !== null && n.heldOn !== null) {
       const id = n.activityId;
       return [
@@ -76,6 +78,11 @@ export function NoticeBar({ tab, onOpenFees, onOpenActivity, onOpenVenue }: Prop
           key: `${n.kind}-${id}`,
           go: () => onOpenVenue(id),
           text: (
+            <>
+              申請中の予約 <span className="red">{n.count} 件</span>（{formatDay(n.heldOn)}）
+            </>
+          ),
+          full: (
             <>
               申請中の予約 <span className="red">{n.count} 件</span>（一番早い予約: {formatDay(n.heldOn)} {n.title}）
             </>
@@ -133,6 +140,12 @@ export function NoticeBar({ tab, onOpenFees, onOpenActivity, onOpenVenue }: Prop
   return (
     <section className="notice-bar" aria-label="気をつけること" ref={barRef}>
       <strong>気をつけること:</strong>
+      {rows.length > 0 && (
+        // 「気をつけること」と同じ行の、すぐ右に置く（D-68。知らせが増えて折り返しても、位置が動かない）
+        <button ref={toggleRef} type="button" className="btn notice-toggle" aria-expanded={listOpen} aria-controls="notice-list" onClick={() => setOpen((o) => !o)}>
+          {listOpen ? '一覧を閉じる ▲' : `一覧（${rows.length} 件）▼`}
+        </button>
+      )}
       {items === null && !error && <span className="gray">読み込み中…</span>}
       {items?.length === 0 && <span className="gray">今はありません</span>}
       {rows.map((r) => (
@@ -148,14 +161,6 @@ export function NoticeBar({ tab, onOpenFees, onOpenActivity, onOpenVenue }: Prop
           {r.text}
         </button>
       ))}
-      {rows.length > 0 && (
-        // 「気をつけること」の下の行（左はし）に置く。カードは、このボタンの下に開く
-        <div className="notice-toggle-row">
-          <button ref={toggleRef} type="button" className="btn notice-toggle" aria-expanded={listOpen} aria-controls="notice-list" onClick={() => setOpen((o) => !o)}>
-            {listOpen ? '一覧を閉じる ▲' : `一覧（${rows.length} 件）▼`}
-          </button>
-        </div>
-      )}
       {listOpen && (
         <section id="notice-list" className="notice-list" aria-label="気をつけることの一覧">
           <ul>
@@ -169,7 +174,7 @@ export function NoticeBar({ tab, onOpenFees, onOpenActivity, onOpenVenue }: Prop
                     r.go();
                   }}
                 >
-                  {r.text}
+                  {r.full ?? r.text}
                 </button>
               </li>
             ))}

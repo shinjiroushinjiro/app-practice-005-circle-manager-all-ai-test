@@ -38,8 +38,10 @@ test('最後の出席を一覧に出し、長く休んでいる在籍の人だ�
   await awayRow.click();
   await expect(box(page)).toContainText(`最後の出席: ${slash(dayFromToday(-40))}`);
   await expect(box(page)).toContainText('30 日以上、出席していません');
-  // 札と帯はピンク（休止の行の黄色と区別する。D-67）
-  await expect(awayRow.locator('.warn-cell')).toHaveCSS('background-color', 'rgb(251, 217, 238)');
+  // 行と帯はピンク（休止の行の黄色と区別する。D-67・D-69）。札は、ピンクの行の上で白地にする
+  await expect(awayRow).toHaveClass(/long-absent/);
+  await expect(nearRow).not.toHaveClass(/long-absent/);
+  await expect(awayRow.locator('.warn-cell')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await expect(box(page).locator('.warn-line')).toHaveCSS('background-color', 'rgb(251, 217, 238)');
   await page.screenshot({ path: 'test-results/participation-away.png', fullPage: true });
 });

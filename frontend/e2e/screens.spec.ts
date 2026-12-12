@@ -4,8 +4,8 @@
 import type { Page } from '@playwright/test';
 import { addActivityByApi, addMemberByApi, dayFromToday, expect, resetDb, test } from './fixtures';
 
-// 1280 はふだんの幅、1024 は要件の一番狭い幅（2.11。#127）
-const WIDTHS = [1280, 1024];
+// 1280 はふだんの幅、1024 は要件の一番狭い幅（2.11。#127）、1920 は広い画面（中身が中央に置かれる。#162）
+const WIDTHS = [1920, 1280, 1024];
 
 async function shot(page: Page, name: string) {
   const width = page.viewportSize()?.width ?? 0;
@@ -174,6 +174,8 @@ for (const width of WIDTHS) test(`全部の画面の写真を撮る（幅 ${widt
   await expect(page.getByRole('region', { name: '会費の支払い' }).getByRole('table')).toHaveCount(2);
   await expect(page.getByRole('region', { name: '参加状況' }).getByRole('table')).toBeVisible();
   await shot(page, '7-メンバー-編集');
+  await page.getByRole('button', { name: '＋ 追加' }).filter({ visible: true }).click();
+  await shot(page, '7b-メンバー-追加');
 
   expect(members).toHaveLength(3);
 });

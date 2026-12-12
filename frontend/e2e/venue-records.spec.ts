@@ -42,14 +42,17 @@ test('他団体の予約を記録すると、一覧に「他団体」で並び�
   await expect(list(page).getByRole('button', { name: /13:00〜15:00 第 1 会議室/ })).toContainText('他団体');
 });
 
-test('他団体の予約は、同じ部屋・時間が重なっても記録できる（D-43）', async ({ page }) => {
+test('他団体の予約は、同じ部屋・時間が重なると記録できない。接する時間なら記録できる（D-70）', async ({ page }) => {
   await page.goto('/');
   await openVenue(page);
   await addOther(page, { start: '13:00', end: '15:00', label: 'A' });
   await expect(detail(page).getByRole('heading', { name: '他団体の予約の記録' })).toBeVisible();
   await addOther(page, { start: '14:00', end: '16:00', label: 'B' });
+  await expect(detail(page).getByText('この部屋のその時間は、もう予約があります（他団体 13:00〜15:00 A）', { exact: false })).toBeVisible();
+  await expect(list(page).getByRole('button', { name: /他団体・B/ })).toHaveCount(0);
+  await detail(page).getByLabel('開始（15 分ごと）').fill('15:00');
+  await detail(page).getByRole('button', { name: '追加する' }).click();
   await expect(list(page).getByRole('button', { name: /他団体・B/ })).toBeVisible();
-  await expect(list(page).getByRole('button', { name: /他団体・A/ })).toBeVisible();
 });
 
 test('他団体の予約を直し、消せる。やめると消えない', async ({ page }) => {

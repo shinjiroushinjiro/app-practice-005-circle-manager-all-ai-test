@@ -259,7 +259,7 @@ export function MembersPage({ active }: { active: boolean }) {
             <input type="checkbox" checked={includeLeft} onChange={(e) => setIncludeLeft(e.target.checked)} /> 退会した人も見せる
           </label>
           <div className="note">
-            <span className="warn-cell">長く欠席</span> = 在籍で {LONG_ABSENCE_DAYS} 日以上、出席していない人
+            <span className="warn-cell">長く欠席</span>（ピンクの行） = 在籍で {LONG_ABSENCE_DAYS} 日以上、出席していない人
           </div>
           <div className="note">
             <span className="paused-key">黄色の行</span> = 休止中の人
@@ -275,7 +275,7 @@ export function MembersPage({ active }: { active: boolean }) {
         />
       </section>
 
-      <section className="right" aria-label="メンバーの詳細">
+      <section className={selection.mode === 'new' ? 'right fit' : 'right'} aria-label="メンバーの詳細">
         {bar && (
           <FailureBar
             message={bar.action === 'reloadMember' ? `${bar.message}（読み直すと、この画面で書いた内容は消えます）` : bar.message}
@@ -300,9 +300,14 @@ export function MembersPage({ active }: { active: boolean }) {
           </div>
         ) : (
           <>
-            <h2>{selection.mode === 'new' ? 'メンバーを追加' : selection.member.name}</h2>
             {/* 書きかけの間は、入力欄の上に出し続ける（確認の窓の前に気づけるように。添削 A4） */}
-            <DirtyNote dirty={dirty} />
+            <div className={selection.mode === 'new' ? 'title-row' : 'title-row note-only'}>
+              {/* 選んだ人の名前は、下の「名前」の欄と重なるので、画面には出さない（読み上げの見出しは残す。D-70） */}
+              <h2 className={selection.mode === 'new' ? 'detail-title' : 'sr-only'}>
+                {selection.mode === 'new' ? 'メンバーを追加' : selection.member.name}
+              </h2>
+              <DirtyNote dirty={dirty} />
+            </div>
             <MemberForm
               form={form}
               errors={fieldErrors}
@@ -369,7 +374,7 @@ function MemberList({ members, today, listError, selectedId, onSelect, onRetry }
           <li key={m.id}>
             <button
               type="button"
-              className={m.status === 'PAUSED' ? 'row paused' : 'row'}
+              className={m.status === 'PAUSED' ? 'row paused' : isLongAbsent(m, today) ? 'row long-absent' : 'row'}
               aria-current={m.id === selectedId}
               onClick={() => onSelect(m)}
             >

@@ -208,7 +208,7 @@ class NoticeApiTests {
 		long a = activityWithTasks(today.plusDays(3), "先の会", 0, 0);
 		long b = activityWithTasks(today.plusDays(3), "後の会", 0, 0);
 		reserve(a, today.plusDays(3));
-		reserve(b, today.plusDays(3));
+		reserve(b, today.plusDays(3), "第 2 会議室"); // 同じ部屋の同じ時間は、予約できない（D-70）
 		jdbc.sql("""
 				INSERT INTO reservations (room_id, owner, reserved_on, start_time, end_time)
 				VALUES ((SELECT min(id) FROM rooms), 'OTHER', :d, '10:00', '11:00')
@@ -236,11 +236,19 @@ class NoticeApiTests {
 
 	/** 活動に、第 1 会議室の予約（申請中）を作る。予約の id を返す */
 	private long reserve(long activityId, LocalDate on) {
-		long room = jdbc.sql("SELECT id FROM rooms WHERE name = '第 1 会議室'").query(Long.class).single();
+		return reserve(activityId, on, "第 1 会議室");
+	}
+
+	private long reserve(long activityId, LocalDate on, String roomName) {
+		long room = jdbc.sql("SELECT id FROM rooms WHERE name = :n").param("n", roomName).query(Long.class).single();
+		// 当日と過ぎた日は API では作れない（D-72）。先の日で作ってから、日付だけを移す（日がたって過ぎた形）
+		LocalDate posted = on.isAfter(today) ? on : today.plusDays(300);
 		MvcTestResult r = post("/api/reservations", Map.of("activityId", activityId, "roomId", room, "reservedOn",
-				on.toString(), "startTime", "19:00", "endTime", "21:00"));
+				posted.toString(), "startTime", "19:00", "endTime", "21:00"));
 		assertThat(r).hasStatus(201);
-		return json.readTree(r.getResponse().getContentAsByteArray()).get("id").asLong();
+		long id = json.readTree(r.getResponse().getContentAsByteArray()).get("id").asLong();
+		jdbc.sql("UPDATE reservations SET reserved_on = :on WHERE id = :id").param("on", on).param("id", id).update();
+		return id;
 	}
 
 	/** 活動を作り、準備を total 個足して、そのうち done 個を完了にする。活動の id を返す */

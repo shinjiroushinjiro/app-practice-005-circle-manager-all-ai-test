@@ -581,6 +581,14 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
             >
               ▶
             </button>
+            <button
+              type="button"
+              className="btn now"
+              disabled={!month || month === monthOf(todayInTokyo())}
+              onClick={() => setMonth(monthOf(todayInTokyo()))}
+            >
+              今月
+            </button>
           </span>
           <button type="button" className="btn main" disabled={busy} onClick={() => okToLeave() && openNew()}>
             ＋ 追加
@@ -646,16 +654,33 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
           </div>
         ) : (
           <>
-            {selection.mode === 'edit' ? (
-              <DetailHeading a={selection.detail.activity} />
-            ) : (
-              <h2>活動を追加</h2>
-            )}
+            {/* タイトルの横に「編集」（読むだけの時）か、書きかけの知らせ（直している・追加している時）を置く（D-70） */}
+            <div className="title-row">
+              {selection.mode === 'edit' ? (
+                <DetailHeading a={selection.detail.activity} />
+              ) : (
+                <h2 className="detail-title">活動を追加</h2>
+              )}
+              {selection.mode === 'edit' && !editing ? (
+                <>
+                  <button type="button" ref={editButton} className="btn" disabled={busy} onClick={startEditing}>
+                    編集
+                  </button>
+                  {busy && <span className="gray">送っています…</span>}
+                  {done && !busy && (
+                    <span className="ok" role="status">
+                      {done}
+                    </span>
+                  )}
+                </>
+              ) : (
+                <DirtyNote dirty={dirty} />
+              )}
+            </div>
             {selection.mode === 'edit' && !editing ? (
               <ActivityView a={selection.detail.activity} />
             ) : (
               <>
-                <DirtyNote dirty={dirty} />
                 <ActivityForm
                   form={form}
                   errors={fieldErrors}
@@ -665,30 +690,24 @@ export function ActivitiesPage({ active, jump, dirtyRef, onOpenVenue }: PageProp
                     setDone(null);
                   }}
                 />
+                <div className="actions">
+                  <button type="button" className={saveClass(dirty)} disabled={busy || !dirty} onClick={(e) => save(e.detail === 0)}>
+                    {selection.mode === 'new' ? '追加する' : '保存'}
+                  </button>
+                  {selection.mode === 'edit' && (
+                    <button type="button" className="btn quiet" disabled={busy} onClick={(e) => stopEditing(selection.detail.activity, e.detail === 0)}>
+                      やめる
+                    </button>
+                  )}
+                  {busy && <span className="gray">送っています…</span>}
+                  {done && !busy && (
+                    <span className="ok" role="status">
+                      {done}
+                    </span>
+                  )}
+                </div>
               </>
             )}
-            <div className="actions">
-              {selection.mode === 'edit' && !editing ? (
-                <button type="button" ref={editButton} className="btn" disabled={busy} onClick={startEditing}>
-                  編集
-                </button>
-              ) : (
-                <button type="button" className={saveClass(dirty)} disabled={busy || !dirty} onClick={(e) => save(e.detail === 0)}>
-                  {selection.mode === 'new' ? '追加する' : '保存'}
-                </button>
-              )}
-              {selection.mode === 'edit' && editing && (
-                <button type="button" className="btn quiet" disabled={busy} onClick={(e) => stopEditing(selection.detail.activity, e.detail === 0)}>
-                  やめる
-                </button>
-              )}
-              {busy && <span className="gray">送っています…</span>}
-              {done && !busy && (
-                <span className="ok" role="status">
-                  {done}
-                </span>
-              )}
-            </div>
             {selection.mode === 'new' && <p className="note">追加すると、在籍のメンバー全員が「参加予定」になります。</p>}
             {selection.mode === 'edit' && (
               <>
