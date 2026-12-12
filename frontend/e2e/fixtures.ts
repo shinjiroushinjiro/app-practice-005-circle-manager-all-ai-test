@@ -55,9 +55,9 @@ export async function addMemberByApi(request: APIRequestContext, name: string, j
 }
 
 /** API で活動を作り、id を返す */
-export async function addActivityByApi(request: APIRequestContext, title: string, heldOn: string) {
+export async function addActivityByApi(request: APIRequestContext, title: string, heldOn: string, startTime = '19:00') {
   const res = await request.post('/api/activities', {
-    data: { heldOn, startTime: '19:00', endTime: '21:00', category: 'READING', title, content: '' },
+    data: { heldOn, startTime, endTime: '21:00', category: 'READING', title, content: '' },
   });
   expect(res.status()).toBe(201);
   return ((await res.json()) as { activity: { id: number } }).activity.id;

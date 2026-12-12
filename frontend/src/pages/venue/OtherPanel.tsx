@@ -33,6 +33,8 @@ type Props = {
   onAway: (error: unknown, change?: { id: number; saved: OtherReservation | null }, what?: string) => void;
   /** 書きかけがあるか（親が、移る前に確かめるために読む） */
   onDirtyChange: (dirty: boolean) => void;
+  /** 送っている最中か（親が、表をなぞれないようにする。返事で欄が作り直され、選んだ時間が消えるため。#155） */
+  onBusyChange: (busy: boolean) => void;
 };
 
 type FormWithLabel = { form: ReservationForm; label: string };
@@ -45,7 +47,7 @@ const startOf = (item: OtherReservation | null): FormWithLabel =>
       }
     : { form: emptyForm(), label: '' };
 
-export function OtherPanel({ fill, rooms, item, onChanged, onAway, onDirtyChange }: Props) {
+export function OtherPanel({ fill, rooms, item, onChanged, onAway, onDirtyChange, onBusyChange }: Props) {
   const shown = useShown();
   const [base] = useState(() => startOf(item));
   const seenFill = useRef(fill?.nonce ?? 0);
@@ -69,6 +71,10 @@ export function OtherPanel({ fill, rooms, item, onChanged, onAway, onDirtyChange
     onDirtyChange(dirty);
     return () => onDirtyChange(false);
   }, [dirty, onDirtyChange]);
+  useEffect(() => {
+    onBusyChange(busy);
+    return () => onBusyChange(false); // 送っている途中で別の欄へ移った時に、なぞれないまま残さない
+  }, [busy, onBusyChange]);
 
   function fail(e: unknown) {
     if (e instanceof ApiFailure && e.kind === 'validation') {

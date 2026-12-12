@@ -64,8 +64,11 @@ test('メンバー: 保存の返事の前に別の人を選び、失敗した時
   await expectSecondMember(page);
 });
 
+/** 「先の会」は、近い会と同じ日の後の時刻にする（活動の一覧は月ごと。日を離すと、月をまたぐ日に一覧に出ない。#156） */
+const addLaterActivity = (request: APIRequestContext) => addActivityByApi(request, '架空の先の会', dayFromToday(2), '20:00');
+
 test('活動: 保存の返事が遅い間に帯から別の活動へ移ると、その活動のまま', async ({ page, request }) => {
-  await addActivityByApi(request, '架空の先の会', dayFromToday(20));
+  await addLaterActivity(request);
   const near = await addActivityByApi(request, '架空の近い会', dayFromToday(2));
   expect((await request.post(`/api/activities/${near}/tasks`, { data: { content: '鍵を借りる' } })).status()).toBe(201);
   await page.goto('/');
@@ -165,7 +168,7 @@ test('活動: 追加の返事の前に帯から移ろうとして失敗しても
 
 /** 2 つの活動を作り、近い方を開いた状態にする */
 async function openNearActivity(page: Page, request: APIRequestContext) {
-  await addActivityByApi(request, '架空の先の会', dayFromToday(20));
+  await addLaterActivity(request);
   await addActivityByApi(request, '架空の近い会', dayFromToday(2));
   await page.goto('/');
   await expect(activity(page).getByRole('heading', { level: 2 })).toContainText('架空の近い会');

@@ -46,6 +46,8 @@ type Props = {
   marker: { roomId: number; start: string; end: string } | null;
   /** 表をなぞって時間を選べるか（予約や記録を入れている最中だけ）。選べない時は、その理由を文で出す */
   selectable: boolean;
+  /** 右の欄が送っている最中か（その間はなぞれないので、理由を言い分ける。#155） */
+  sending: boolean;
   /** いま直している予約の id（自分自身とは重ならないことにする）。なければ null */
   ignoreOwnId: number | null;
   /** なぞって決めた（部屋・開始・終了）。右の入力欄に入れる */
@@ -67,7 +69,7 @@ type Keys = { roomId: number; cur: number; anchor: number | null };
 const LANE_HEIGHT = 22; // 1 段の高さ（px）
 const MIN_TRACK = 44;
 
-export function DayTable({ date, onDateChange, reloadKey, onPick, marker, selectable, ignoreOwnId, onSelect }: Props) {
+export function DayTable({ date, onDateChange, reloadKey, onPick, marker, selectable, sending, ignoreOwnId, onSelect }: Props) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const [keys, setKeys] = useState<Keys | null>(null);
   const prevKeys = keys;
@@ -245,7 +247,9 @@ export function DayTable({ date, onDateChange, reloadKey, onPick, marker, select
     : keys
       ? { roomId: keys.roomId, ...rangeOf(keys.anchor ?? keys.cur, keys.cur), cursorOnly: keys.anchor === null }
       : null;
-  const guide = !selectable
+  const guide = sending
+    ? '送っています。終わるまで、表はなぞれません。'
+    : !selectable
     ? '予約や他団体の予約を追加する（または開く）と、この表の空いている所をなぞって、時間を選べます。'
     : blocked ??
       picked ??
