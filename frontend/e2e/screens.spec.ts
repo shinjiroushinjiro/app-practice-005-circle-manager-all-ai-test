@@ -149,8 +149,30 @@ for (const width of WIDTHS) test(`全部の画面の写真を撮る（幅 ${widt
   await page.getByRole('button', { name: '年の収支（1〜12 月）' }).click();
   await expect(page.getByRole('table').getByRole('row')).toHaveCount(14);
   await shot(page, '6h-収支-年');
+  // 支払いの履歴も写るように、記録を 1 件入れる
+  const list = (await (await request.get('/api/members')).json()) as { id: number; name: string }[];
+  const paid = await request.post('/api/fees/payments', {
+    data: { memberId: list.find((m) => m.name === '架空 出田')!.id, targetMonth: dayFromToday(0).slice(0, 7), receivedOn: dayFromToday(0), feeVersion: 0 },
+  });
+  expect(paid.status()).toBe(201);
+  // 前の年の分も 1 件入れて、開いた形を写す（入会日を前の年にしてから）
+  const lastYear = Number(dayFromToday(0).slice(0, 4)) - 1;
+  const debtor = list.find((m) => m.name === '架空 出田')!.id;
+  const member = (await (await request.get(`/api/members/${debtor}`)).json()) as { version: number };
+  const moved = await request.put(`/api/members/${debtor}`, {
+    data: { name: '架空 出田', joinedOn: `${lastYear}-01-01`, memo: '', version: member.version },
+  });
+  expect(moved.status()).toBe(200);
+  await addActivityByApi(request, '架空の前の年の会', `${lastYear}-12-10`);
+  const old = await request.post('/api/fees/payments', {
+    data: { memberId: debtor, targetMonth: `${lastYear}-12`, receivedOn: dayFromToday(0), feeVersion: 0 },
+  });
+  expect(old.status()).toBe(201);
   await page.getByRole('tab', { name: 'メンバー' }).click();
   await page.getByRole('button', { name: /架空 出田/ }).first().click();
+  await page.getByRole('button', { name: /年以前の記録/ }).click();
+  await expect(page.getByRole('region', { name: '会費の支払い' }).getByRole('table')).toHaveCount(2);
+  await expect(page.getByRole('region', { name: '参加状況' }).getByRole('table')).toBeVisible();
   await shot(page, '7-メンバー-編集');
 
   expect(members).toHaveLength(3);

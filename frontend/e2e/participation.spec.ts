@@ -73,6 +73,11 @@ test('参加状況は年ごとに、出席回数／対象回数で見せる（�
   // 6 か月ずつ 2 段（見出しは 1〜6 月・7〜12 月）と、年の合計の行（添削 B2）
   await expect(box(page).getByRole('columnheader')).toHaveText(['1 月', '2 月', '3 月', '4 月', '5 月', '6 月', '7 月', '8 月', '9 月', '10 月', '11 月', '12 月']);
   await expect(box(page).getByRole('rowheader')).toHaveText(`${lastYear} 年の合計`);
+  // 表は横に広げず、左に詰める（#158）
+  const tableBox = await box(page).getByRole('table').boundingBox();
+  const boxBox = await box(page).boundingBox();
+  if (!tableBox || !boxBox) throw new Error('表が見えない');
+  expect(tableBox.width).toBeLessThan(boxBox.width * 0.75);
   await page.screenshot({ path: 'test-results/participation-year.png', fullPage: true });
 });
 

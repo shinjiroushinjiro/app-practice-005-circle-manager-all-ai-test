@@ -175,6 +175,71 @@ test('通信が切れたら知らせ、受け取りの欄は残る', async ({ pa
 const attendance = (page: Page) => page.getByRole('region', { name: '活動の詳細' });
 const history = (page: Page) => page.getByRole('region', { name: '会費の支払い' });
 
+/** 対象の月が前の年なら（1 月に先月を見る時）、閉じている記録を開く（D-66） */
+async function showPastIfNeeded(page: Page, month: string) {
+  if (month.slice(0, 4) === dayFromToday(0).slice(0, 4)) return;
+  await history(page).getByRole('button', { name: /年以前の記録/ }).click();
+}
+
+/** 対象の月ごとに、出席する活動を作ってから、支払いを記録する */
+async function payMonths(request: APIRequestContext, memberId: number, months: string[]) {
+  for (const month of months) {
+    await addActivityByApi(request, `架空の会 ${month}`, `${month}-10`);
+    const res = await request.post('/api/fees/payments', {
+      data: { memberId, targetMonth: month, receivedOn: dayFromToday(0), feeVersion: 0 },
+    });
+    expect(res.status()).toBe(201);
+  }
+}
+
+async function openMember(page: Page, name: string) {
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'メンバー' }).click();
+  await page.getByRole('region', { name: 'メンバーの一覧' }).getByRole('button', { name: new RegExp(name) }).click();
+}
+
+test('支払いの履歴は今年の分を出し、今年より前はボタンで開閉する。開いたまま取り消せる（D-66・#158）', async ({ page, request }) => {
+  const year = Number(dayFromToday(0).slice(0, 4));
+  const id = await addMemberByApi(request, '架空 出田', `${year - 2}-01-01`);
+  await payMonths(request, id, [`${year - 2}-05`, `${year - 1}-12`, `${year}-01`]);
+  await openMember(page, '架空 出田');
+
+  const rows = history(page).getByRole('row');
+  const toggle = history(page).getByRole('button', { name: `${year - 1} 年以前の記録（2 件）` });
+  await expect(history(page).getByRole('table')).toHaveCount(1);
+  await expect(rows).toHaveCount(2); // 見出し + 今年の 1 件
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+  // 横に広げず、左に詰める
+  const tableBox = await history(page).getByRole('table').boundingBox();
+  const boxBox = await history(page).boundingBox();
+  if (!tableBox || !boxBox) throw new Error('表が見えない');
+  expect(tableBox.width).toBeLessThan(boxBox.width * 0.75);
+
+  await toggle.click();
+  await expect(history(page).getByRole('table')).toHaveCount(2);
+  await expect(rows).toHaveCount(5);
+  await page.screenshot({ path: 'test-results/fees-history.png', fullPage: true });
+
+  page.once('dialog', (d) => void d.accept());
+  await history(page).getByRole('button', { name: `${year - 2} 年 5 月の記録を取り消す` }).click();
+  await expect(history(page).getByRole('status')).toContainText('記録を消しました');
+  await expect(history(page).getByRole('table')).toHaveCount(2); // 開いたまま
+  await history(page).getByRole('button', { name: `${year - 1} 年以前の記録（1 件）` }).click();
+  await expect(history(page).getByRole('table')).toHaveCount(1);
+});
+
+test('今年の支払いが無い人は、無いと出し、前の年はボタンから開ける（D-66）', async ({ page, request }) => {
+  const year = Number(dayFromToday(0).slice(0, 4));
+  const id = await addMemberByApi(request, '架空 欠野', `${year - 1}-01-01`);
+  await payMonths(request, id, [`${year - 1}-12`]);
+  await openMember(page, '架空 欠野');
+
+  await expect(history(page)).toContainText(`${year} 年の支払いの記録はありません。`);
+  await history(page).getByRole('button', { name: `${year - 1} 年以前の記録（1 件）` }).click();
+  await expect(history(page).getByRole('row', { name: new RegExp(`${year - 1} 年 12 月`) })).toBeVisible();
+});
+
 test('活動の出欠の表で、その場で会費を受け取れる（受け取った日の初めの値は活動の日）', async ({ page, request }) => {
   const lm = lastMonth();
   await addMemberByApi(request, '架空 出田', dayFromToday(-90));
@@ -266,6 +331,7 @@ test('メンバーの画面で支払いの履歴を見て、確認のうえ取�
   await page.getByRole('tab', { name: 'メンバー' }).click();
   await page.getByRole('region', { name: 'メンバーの一覧' }).getByRole('button', { name: /架空 出田/ }).click();
   const label = lm.label.replace('の会費', '');
+  await showPastIfNeeded(page, lm.month);
   await expect(history(page)).toContainText(label);
   await expect(history(page)).toContainText('3,000 円');
 
@@ -280,7 +346,7 @@ test('メンバーの画面で支払いの履歴を見て、確認のうえ取�
   });
   await history(page).getByRole('button', { name: `${label}の記録を取り消す` }).click();
   await expect(history(page).getByRole('status')).toContainText('消しました');
-  await expect(history(page)).toContainText('支払いの記録はありません');
+  await expect(history(page).getByText('支払いの記録はありません。', { exact: true })).toBeVisible();
 
   await page.getByRole('tab', { name: '会費' }).click();
   await expect(row(page, '架空 出田')).toContainText('未払い');
@@ -295,6 +361,7 @@ test('他の画面で先に取り消されていたら知らせ、履歴を読�
   await page.getByRole('tab', { name: 'メンバー' }).click();
   await page.getByRole('region', { name: 'メンバーの一覧' }).getByRole('button', { name: /架空 出田/ }).click();
   const label = lm.label.replace('の会費', '');
+  await showPastIfNeeded(page, lm.month);
   await expect(history(page)).toContainText(label);
 
   // 別のタブで先に取り消した（ここでは API で）
@@ -304,7 +371,7 @@ test('他の画面で先に取り消されていたら知らせ、履歴を読�
   page.once('dialog', (d) => void d.accept());
   await history(page).getByRole('button', { name: `${label}の記録を取り消す` }).click();
   await expect(history(page).getByRole('alert')).toContainText('見つかりません');
-  await expect(history(page)).toContainText('支払いの記録はありません');
+  await expect(history(page).getByText('支払いの記録はありません。', { exact: true })).toBeVisible();
 });
 
 test('活動のタブで欠席にしてから戻ると、未払いが消える', async ({ page, request }) => {
