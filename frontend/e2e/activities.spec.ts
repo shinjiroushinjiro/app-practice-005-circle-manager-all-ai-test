@@ -23,6 +23,22 @@ test('開くと、活動のタブで次の活動を選んだ状態になる（H-
   await page.screenshot({ path: 'test-results/activities-next.png', fullPage: true });
 });
 
+test('過ぎた活動は「参加予定」と言わず「出席」と出す（D-3）', async ({ page, request }) => {
+  await addMemberByApi(request, '架空 一郎', dayFromToday(-90));
+  await addActivityByApi(request, '架空の昨日の会', dayFromToday(-1));
+  await page.goto('/');
+  // 昨日が前の月の日（月の 1 日）は、月を戻す
+  if (dayFromToday(-1).slice(0, 7) !== dayFromToday(0).slice(0, 7)) {
+    await list(page).getByRole('button', { name: '前の月' }).click();
+  }
+  const item = list(page).getByRole('button', { name: /架空の昨日の会/ });
+  await item.click();
+  await expect(item).toContainText('出席 1 人');
+  await expect(counts(page)).toHaveText('出欠: 出席 1 人／欠席 0 人（対象 1 人）');
+  await expect(detail(page).getByRole('cell').filter({ hasText: '欠席' }).getByText('出席', { exact: true })).toBeVisible();
+  await expect(detail(page).getByText('参加予定')).toHaveCount(0);
+});
+
 test('追加すると在籍の人が参加予定になり、欠席を押すと人数が変わり、戻せる', async ({ page, request }) => {
   await addMemberByApi(request, '架空 一郎');
   await addMemberByApi(request, '架空 二郎');
