@@ -88,6 +88,7 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
   const [others, setOthers] = useState<OtherReservation[]>([]);
   const [closedDays, setClosedDays] = useState<ClosedDay[]>([]);
   const [panelDirty, setPanelDirty] = useState(false); // 他団体・利用不可日の欄の書きかけ（欄が知らせる）
+  const [otherBusy, setOtherBusy] = useState(false); // 他団体の欄が送っている最中か（欄が知らせる）
   const [listError, setListError] = useState<string | null>(null);
   const [activities, setActivities] = useState<Activity[] | null>(null);
   const [selection, setSelection] = useState<Selection>({ mode: 'none' });
@@ -556,6 +557,7 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
             item={selection.item}
             fill={otherFill}
             onDirtyChange={onPanelDirty}
+            onBusyChange={setOtherBusy}
             onChanged={(saved) => panelChanged(saved ? { kind: 'other', item: saved } : null)}
             onAway={(error, change, what) => repliedAway(error, change && { kind: 'other', ...change }, what)}
           />
@@ -668,7 +670,8 @@ export function VenuePage({ active, jump, onAddExpense }: Props) {
           reloadKey={reloadCount}
           onPick={pickFromTable}
           marker={marker}
-          selectable={selection.mode === 'other' || (selection.mode === 'new' || selection.mode === 'edit' ? editable && !busy : false)}
+          selectable={selection.mode === 'other' ? !otherBusy : selection.mode === 'new' || selection.mode === 'edit' ? editable && !busy : false}
+          sending={selection.mode === 'other' ? otherBusy : (selection.mode === 'new' || selection.mode === 'edit') && busy}
           ignoreOwnId={current?.id ?? null}
           onSelect={pickRange}
         />

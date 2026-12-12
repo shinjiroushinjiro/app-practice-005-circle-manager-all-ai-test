@@ -185,6 +185,70 @@ test('直している他団体の行を押し直しても、未保存の扱い�
   expect(asked).toBe(1);
 });
 
+const track = (page: Page) => page.getByTestId('day-table').getByRole('listitem', { name: /^第 1 会議室/ }).locator('.dt-track');
+const selectableRows = (page: Page) => page.getByTestId('day-table').getByRole('group', { name: /の時間を選ぶ/ });
+
+/** 第 1 会議室の行を、14:00 から 15:00 までなぞる（表は 8:00〜22:00） */
+async function dragAfternoon(page: Page) {
+  await track(page).scrollIntoViewIfNeeded();
+  const box = await track(page).boundingBox();
+  if (!box) throw new Error('表が見えない');
+  const x = (hour: number) => box.x + (box.width * ((hour - 8) * 60 + 7)) / 840;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x(14), y);
+  await page.mouse.down();
+  await page.mouse.move(x(15), y, { steps: 5 });
+  await page.mouse.up();
+}
+
+test('他団体の予約の追加を送っている間は、表をなぞれない（#155）', async ({ page }) => {
+  await open(page);
+  const reply = await hold(page, OTHERS, 'POST');
+  await fillOther(page, '架空の囲碁クラブ');
+  await detail(page).getByRole('button', { name: '追加する', exact: true }).click();
+  await reply.sent;
+  await dragAfternoon(page);
+  await expect(detail(page).getByLabel('開始（15 分ごと）')).toHaveValue('13:00');
+  await expect(selectableRows(page)).toHaveCount(0);
+  await expect(page.getByTestId('day-guide')).toHaveText('送っています。終わるまで、表はなぞれません。');
+  reply.release();
+
+  await expect(heading(page, '他団体の予約の記録')).toBeVisible();
+  await expect(selectableRows(page)).toHaveCount(4);
+});
+
+test('他団体の予約の保存が失敗したら、表をまたなぞれる（#155）', async ({ page, request }) => {
+  await otherByApi(request, '架空の将棋クラブ');
+  await open(page);
+  await list(page).getByRole('button', { name: /架空の将棋クラブ/ }).click();
+  await detail(page).getByLabel(/^団体名・メモ/).fill('架空の直し中');
+  const reply = await hold(page, OTHERS, 'PUT', 502);
+  await detail(page).getByRole('button', { name: '保存', exact: true }).click();
+  await reply.sent;
+  await dragAfternoon(page);
+  await expect(detail(page).getByLabel('開始（15 分ごと）')).toHaveValue('09:00');
+  reply.release();
+
+  await expect(page.getByRole('alert')).toBeVisible();
+  await dragAfternoon(page);
+  await expect(detail(page).getByLabel('開始（15 分ごと）')).toHaveValue('14:00');
+});
+
+test('他団体の予約を消している間は表をなぞれず、途中で別の欄へ移ればなぞれる（#155）', async ({ page, request }) => {
+  await otherByApi(request, '架空の将棋クラブ');
+  await open(page);
+  await list(page).getByRole('button', { name: /架空の将棋クラブ/ }).click();
+  const reply = await hold(page, OTHERS, 'DELETE');
+  await detail(page).getByRole('button', { name: 'この記録を消す' }).click();
+  await reply.sent;
+  await expect(selectableRows(page)).toHaveCount(0);
+  await list(page).getByRole('button', { name: '＋ 追加' }).click();
+  await kind(page, '他団体の予約').click();
+  await expect(selectableRows(page)).toHaveCount(4);
+  reply.release();
+  await expect(list(page).getByRole('button', { name: /架空の将棋クラブ/ })).toHaveCount(0);
+});
+
 test('状態を変える返事が遅い間に別の記録を開くと、その画面のまま', async ({ page, request }) => {
   await otherByApi(request, '架空の将棋クラブ');
   await addActivityByApi(request, '架空の読書会', dayFromToday(0));
