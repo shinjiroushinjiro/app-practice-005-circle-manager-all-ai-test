@@ -2,7 +2,7 @@
 // 部品の版は Spring Boot 4.2.0 に任せる（要件定義書 6.1「版の決め方の例外」）。
 plugins {
 	id 'java'
-	id 'org.springframework.boot' version '4.2.0'
+	id 'org.springframework.boot' version '4.2.1'
 	id 'io.spring.dependency-management' version '1.1.7'
 	id 'com.github.spotbugs' version '6.5.15'
 }
